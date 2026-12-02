@@ -1,0 +1,2 @@
+# Prevent GitHub contributor stats from counting auto-generated lockfiles
+package-lock.json linguist-generated=true

@@ -1,0 +1,48 @@
+import cors from 'cors';
+import express from 'express';
+import helmet from 'helmet';
+import { env } from './config/env.js';
+import { errorHandler } from './middleware/error.middleware.js';
+import postsRouter from './modules/posts/posts.routes.js';
+import { sendError, sendSuccess } from './utils/response.js';
+
+export function createApp() {
+  const app = express();
+
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: env.CLIENT_URL,
+      credentials: true,
+    }),
+  );
+  app.use(express.json());
+  app.use(express.urlencoded({ extended: true }));
+
+  // Health check endpoint
+  app.get('/api/health', (_req, res) => {
+    return sendSuccess(
+      res,
+      {
+        status: 'ok',
+        environment: env.NODE_ENV,
+        databaseConfigured: Boolean(env.DATABASE_URL),
+        timestamp: new Date().toISOString(),
+      },
+      'Group6 Backend API is running',
+    );
+  });
+
+  // Domain module routes (add new modules here as team members implement them)
+  app.use('/api/posts', postsRouter);
+
+  // 404 fallback
+  app.use((_req, res) => {
+    return sendError(res, 'Route not found', 404);
+  });
+
+  // Global error handler
+  app.use(errorHandler);
+
+  return app;
+}

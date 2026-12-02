@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+
+# Environment variables (NEVER commit real secrets)
+.env
+.env.local
+.env.*.local
+
+# Logs & OS / IDE files
+*.log
+.DS_Store
+Thumbs.db
+.vs/
+.vscode/
+.idea/
+
+# Python / AI local venv if used later
+venv/
+__pycache__/
+*.pyc
