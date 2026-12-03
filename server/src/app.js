@@ -3,6 +3,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { env } from './config/env.js';
 import { errorHandler } from './middleware/error.middleware.js';
+import interactionsRouter from './modules/interactions/interactions.routes.js';
 import postsRouter from './modules/posts/posts.routes.js';
 import { sendError, sendSuccess } from './utils/response.js';
 
@@ -35,6 +36,7 @@ export function createApp() {
 
   // Domain module routes (add new modules here as team members implement them)
   app.use('/api/posts', postsRouter);
+  app.use('/api', interactionsRouter);
 
   // 404 fallback
   app.use((_req, res) => {
