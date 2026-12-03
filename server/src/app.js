@@ -3,6 +3,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { env } from './config/env.js';
 import { errorHandler } from './middleware/error.middleware.js';
+import aiRouter from './modules/ai/ai.routes.js';
 import authRouter from './modules/auth/auth.routes.js';
 import categoriesRouter from './modules/categories/categories.routes.js';
 import mealPlansRouter from './modules/meal-plans/meal-plans.routes.js';
@@ -42,6 +43,7 @@ export function createApp() {
   app.use('/api/categories', categoriesRouter);
   app.use('/api/nutrition', nutritionRouter);
   app.use('/api/meal-plans', mealPlansRouter);
+  app.use('/api/ai', aiRouter);
   app.use('/api/posts', postsRouter);
 
   // 404 fallback
