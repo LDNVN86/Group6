@@ -61,8 +61,3 @@ export const updatePostSchema = z
   .refine((data) => Object.values(data).some((value) => value !== undefined), {
     message: 'At least one field must be provided for update',
   });
-
-export type ListPostsQuery = z.infer<typeof listPostsQuerySchema>;
-export type ListMyPostsQuery = z.infer<typeof listMyPostsQuerySchema>;
-export type CreatePostInput = z.infer<typeof createPostSchema>;
-export type UpdatePostInput = z.infer<typeof updatePostSchema>;

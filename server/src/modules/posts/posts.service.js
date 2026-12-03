@@ -1,13 +1,6 @@
-import type { Prisma } from '@prisma/client';
 import { prisma } from '../../config/prisma.js';
 import { AppError } from '../../middleware/error.middleware.js';
 import { ROLES } from '../../middleware/rbac.middleware.js';
-import type {
-  CreatePostInput,
-  ListMyPostsQuery,
-  ListPostsQuery,
-  UpdatePostInput,
-} from './posts.validation.js';
 
 const postInclude = {
   author: {
@@ -30,11 +23,11 @@ const postInclude = {
       post_votes: true,
     },
   },
-} as const satisfies Prisma.PostInclude;
+};
 
-async function validateCategoryIds(tx: Prisma.TransactionClient, categoryIds?: number[]) {
+async function validateCategoryIds(tx, categoryIds) {
   if (!categoryIds || categoryIds.length === 0) {
-    return [] as number[];
+    return [];
   }
 
   const uniqueIds = Array.from(new Set(categoryIds));
@@ -50,7 +43,7 @@ async function validateCategoryIds(tx: Prisma.TransactionClient, categoryIds?: n
   return uniqueIds;
 }
 
-async function validateAttachedVideo(tx: Prisma.TransactionClient, videoId?: number | null) {
+async function validateAttachedVideo(tx, videoId) {
   if (videoId == null) {
     return;
   }
@@ -68,11 +61,7 @@ async function validateAttachedVideo(tx: Prisma.TransactionClient, videoId?: num
   }
 }
 
-function assertPostOwnership(
-  post: { author_id: number; deleted_at: Date | null } | null,
-  userId: number,
-  userRole: number,
-) {
+function assertPostOwnership(post, userId, userRole) {
   if (!post || post.deleted_at) {
     throw new AppError('Post not found', 404);
   }
@@ -85,8 +74,8 @@ function assertPostOwnership(
 /**
  * Lists public published posts (REQ-GST-01) with type, category, search, and pagination.
  */
-export async function listPosts(query: ListPostsQuery) {
-  const where: Prisma.PostWhereInput = {
+export async function listPosts(query) {
+  const where = {
     status: 'PUBLISHED',
     deleted_at: null,
   };
@@ -136,7 +125,7 @@ export async function listPosts(query: ListPostsQuery) {
 /**
  * Fetches a single published, non-deleted post by ID.
  */
-export async function getPostById(postId: number) {
+export async function getPostById(postId) {
   return prisma.post.findFirst({
     where: {
       post_id: postId,
@@ -150,8 +139,8 @@ export async function getPostById(postId: number) {
 /**
  * Lists all non-deleted posts created by the authenticated user (REQ-USR-02).
  */
-export async function listMyPosts(userId: number, query: ListMyPostsQuery) {
-  const where: Prisma.PostWhereInput = {
+export async function listMyPosts(userId, query) {
+  const where = {
     author_id: userId,
     deleted_at: null,
   };
@@ -191,7 +180,7 @@ export async function listMyPosts(userId: number, query: ListMyPostsQuery) {
 /**
  * Creates a new BLOG or VIDEO post with optional categories and attachments (REQ-USR-02, REQ-USR-03).
  */
-export async function createPost(userId: number, data: CreatePostInput) {
+export async function createPost(userId, data) {
   return prisma.$transaction(async (tx) => {
     const uniqueCategoryIds = await validateCategoryIds(tx, data.categoryIds);
 
@@ -199,7 +188,7 @@ export async function createPost(userId: number, data: CreatePostInput) {
       await validateAttachedVideo(tx, data.attached_video_id);
     }
 
-    const postCreateData: Prisma.PostCreateInput = {
+    const postCreateData = {
       author: { connect: { user_id: userId } },
       post_type: data.post_type,
       status: 'PUBLISHED',
@@ -250,19 +239,14 @@ export async function createPost(userId: number, data: CreatePostInput) {
 /**
  * Updates an existing post after verifying ownership (or Admin role).
  */
-export async function updatePost(
-  postId: number,
-  userId: number,
-  userRole: number,
-  data: UpdatePostInput,
-) {
+export async function updatePost(postId, userId, userRole, data) {
   const existing = await prisma.post.findUnique({
     where: { post_id: postId },
     include: { blog: true, video: true },
   });
 
   assertPostOwnership(existing, userId, userRole);
-  const post = existing!;
+  const post = existing;
 
   return prisma.$transaction(async (tx) => {
     const uniqueCategoryIds =
@@ -275,7 +259,7 @@ export async function updatePost(
         await validateAttachedVideo(tx, data.attached_video_id);
       }
 
-      const blogUpdates: Prisma.BlogUpdateInput = {};
+      const blogUpdates = {};
       if (data.title !== undefined) blogUpdates.title = data.title;
       if (data.content !== undefined) blogUpdates.content = data.content;
       if (data.attached_video_id !== undefined) {
@@ -292,7 +276,7 @@ export async function updatePost(
         });
       }
     } else if (post.post_type === 'VIDEO') {
-      const videoUpdates: Prisma.VideoUpdateInput = {};
+      const videoUpdates = {};
       if (data.title !== undefined) videoUpdates.title = data.title;
       if (data.video_url !== undefined) videoUpdates.video_url = data.video_url;
       if (data.thumbnail_url !== undefined) videoUpdates.thumbnail_url = data.thumbnail_url;
@@ -343,7 +327,7 @@ export async function updatePost(
 /**
  * Soft-deletes a post after verifying ownership (or Admin role).
  */
-export async function deletePost(postId: number, userId: number, userRole: number) {
+export async function deletePost(postId, userId, userRole) {
   const existing = await prisma.post.findUnique({
     where: { post_id: postId },
     select: { post_id: true, author_id: true, deleted_at: true },
