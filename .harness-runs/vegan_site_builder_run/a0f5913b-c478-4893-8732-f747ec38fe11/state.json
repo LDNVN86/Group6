@@ -1,0 +1,194 @@
+{
+  "schemaVersion": 1,
+  "id": "69318f57-4fc6-4ecb-9dbd-30aeaca823be",
+  "revision": 3,
+  "status": "running",
+  "stages": {
+    "contract": {
+      "id": "aadea304-4109-4bc2-9065-7442bc7e59fc",
+      "payload": {
+        "acceptance": [
+          "Mock data exists for User, Post, Blog and Video after seeding",
+          "Admin dashboard lists, searches (q) and filters (status) Member accounts",
+          "Admin opens a member and sees the profile plus that member's blogs and videos",
+          "PATCH status SUSPENDED then ACTIVE updates the account; SUSPENDED blocks login and posting, ACTIVE restores them",
+          "Member login shows that member's account information and only their own Posts, Blogs and Videos",
+          "Member token on /api/admin/* returns 403; no token returns 401",
+          "Logout invalidates the session token and returns to the login page"
+        ],
+        "inScope": [
+          "Seed mock data through idempotent upserts in server/prisma/seed.ts: 1 Admin + 5 Members (one SUSPENDED), plus BLOG and VIDEO Post rows with Blog/Video details and categories",
+          "server/src/modules/auth: POST /api/auth/login, POST /api/auth/logout, GET /api/auth/me",
+          "server/src/modules/admin: GET /api/admin/users?q=&status=&page=&limit=, GET /api/admin/users/:userId, PATCH /api/admin/users/:userId/status (ACTIVE|SUSPENDED)",
+          "auth middleware: verify JWT, User.tokenVersion and User.status ACTIVE against the database on every authenticated request",
+          "server/src/modules/posts: POST /api/posts/blogs so a SUSPENDED member's post attempt is rejected by the service layer",
+          "client Vite + React + TypeScript + Tailwind on port 5173: login page, member account page (own posts/blogs/videos), admin dashboard (list/search/filter, member detail, suspend/reactivate), logout on both pages",
+          "Install the client's npm dependencies (react, react-dom, react-router-dom, vite, tailwindcss) into client/"
+        ],
+        "inputs": [
+          "server/prisma/schema.prisma models User, Post, Blog, Video",
+          "api-spec.md sections 2 and 8",
+          "requirements.md REQ-ADM-01, REQ-NFR-01",
+          "existing seed.ts admin credential (development only)"
+        ],
+        "objective": "Deliver login-gated Admin member management (REQ-ADM-01) and a Member account view for the Group6 vegan platform, backed by Prisma mock data for User, Post, Blog and Video.",
+        "operations": [],
+        "outOfScope": [
+          "Phase 2 (AI chatbot, async moderation jobs, uploads)",
+          "schema.prisma changes or migrations",
+          "multer/video upload",
+          "REQ-ADM-02/03 content and category moderation beyond member status",
+          "password reset / OTP flow",
+          "publishing, deployment, push"
+        ],
+        "outputs": [
+          "Prisma seed data for User, Post, Blog and Video",
+          "auth and admin API endpoints",
+          "login page, member page and admin dashboard",
+          "requirement-by-requirement evidence report"
+        ],
+        "permissions": [
+          "write server and client source under the workspace",
+          "run npm install in client/, npm typecheck/build, prisma validate/seed against the configured DATABASE_URL",
+          "start dev servers on 5000/5173",
+          "git local commit"
+        ]
+      },
+      "digest": "89173403bd4280da8aeb7607464d5525989226143594a6d94973900f3477a2e0",
+      "status": "waiting",
+      "evidence": []
+    },
+    "blueprint": null,
+    "implementation": null,
+    "verification": null,
+    "delivery": null
+  },
+  "actions": [],
+  "events": [
+    {
+      "revision": 1,
+      "time": "2026-12-03T07:35:59.001Z",
+      "type": "created"
+    },
+    {
+      "revision": 2,
+      "time": "2026-12-03T07:40:12.102Z",
+      "type": "proposed",
+      "stage": "contract",
+      "proposalId": "6bbc94bb-dcaa-4e41-b04b-9a42c802b8de",
+      "digest": "588ed790e0fc11c0d7872e82c52f2cf5e4fb8c9b4fcfbda52594f36266992569",
+      "payload": {
+        "acceptance": [
+          "Admin lists, searches and filters Member accounts",
+          "Admin inspects a member profile plus that member's blogs and videos",
+          "PATCH status SUSPENDED then ACTIVE updates the account and blocks/allows login and posting",
+          "Member login shows only their own posts, blogs and videos",
+          "Member token on /api/admin/* returns 403 and no token returns 401",
+          "Logout returns to the login page"
+        ],
+        "inScope": [
+          "Seed mock User (1 admin + members), Post, Blog and Video rows through prisma/seed.ts idempotent upserts",
+          "server/src/modules/auth: POST /api/auth/login, POST /api/auth/logout, GET /api/auth/me",
+          "server/src/modules/admin: GET /api/admin/users?q=&status=, GET /api/admin/users/:userId, PATCH /api/admin/users/:userId/status",
+          "auth middleware: verify tokenVersion and status ACTIVE against DB",
+          "client Vite + React + TypeScript + Tailwind: login page, member account page, admin dashboard, logout",
+          "block posting for SUSPENDED users at the service layer"
+        ],
+        "inputs": [
+          "server/prisma/schema.prisma User/Post/Blog/Video",
+          "api-spec.md sections 2 and 8",
+          "existing seed.ts admin credential"
+        ],
+        "objective": "Deliver login-gated Admin member management (REQ-ADM-01) and a Member account view for the Group6 vegan platform, backed by Prisma seed data for User, Post, Blog and Video.",
+        "operations": [],
+        "outOfScope": [
+          "Phase 2 (AI chatbot, moderation jobs, uploads)",
+          "schema.prisma changes",
+          "multer/video upload",
+          "migrations, publishing, deployment, push"
+        ],
+        "outputs": [
+          "seed data",
+          "auth and admin endpoints",
+          "client routes and pages",
+          "requirement-by-requirement evidence report"
+        ],
+        "permissions": [
+          "write server and client source under the workspace",
+          "run npm typecheck/build and prisma validate/seed against configured DATABASE_URL",
+          "start dev servers on 5000/5173"
+        ]
+      },
+      "invalidatedStages": [
+        "contract",
+        "blueprint",
+        "implementation",
+        "verification",
+        "delivery"
+      ]
+    },
+    {
+      "revision": 3,
+      "time": "2026-12-03T08:29:08.814Z",
+      "type": "proposed",
+      "stage": "contract",
+      "proposalId": "aadea304-4109-4bc2-9065-7442bc7e59fc",
+      "digest": "89173403bd4280da8aeb7607464d5525989226143594a6d94973900f3477a2e0",
+      "payload": {
+        "acceptance": [
+          "Mock data exists for User, Post, Blog and Video after seeding",
+          "Admin dashboard lists, searches (q) and filters (status) Member accounts",
+          "Admin opens a member and sees the profile plus that member's blogs and videos",
+          "PATCH status SUSPENDED then ACTIVE updates the account; SUSPENDED blocks login and posting, ACTIVE restores them",
+          "Member login shows that member's account information and only their own Posts, Blogs and Videos",
+          "Member token on /api/admin/* returns 403; no token returns 401",
+          "Logout invalidates the session token and returns to the login page"
+        ],
+        "inScope": [
+          "Seed mock data through idempotent upserts in server/prisma/seed.ts: 1 Admin + 5 Members (one SUSPENDED), plus BLOG and VIDEO Post rows with Blog/Video details and categories",
+          "server/src/modules/auth: POST /api/auth/login, POST /api/auth/logout, GET /api/auth/me",
+          "server/src/modules/admin: GET /api/admin/users?q=&status=&page=&limit=, GET /api/admin/users/:userId, PATCH /api/admin/users/:userId/status (ACTIVE|SUSPENDED)",
+          "auth middleware: verify JWT, User.tokenVersion and User.status ACTIVE against the database on every authenticated request",
+          "server/src/modules/posts: POST /api/posts/blogs so a SUSPENDED member's post attempt is rejected by the service layer",
+          "client Vite + React + TypeScript + Tailwind on port 5173: login page, member account page (own posts/blogs/videos), admin dashboard (list/search/filter, member detail, suspend/reactivate), logout on both pages",
+          "Install the client's npm dependencies (react, react-dom, react-router-dom, vite, tailwindcss) into client/"
+        ],
+        "inputs": [
+          "server/prisma/schema.prisma models User, Post, Blog, Video",
+          "api-spec.md sections 2 and 8",
+          "requirements.md REQ-ADM-01, REQ-NFR-01",
+          "existing seed.ts admin credential (development only)"
+        ],
+        "objective": "Deliver login-gated Admin member management (REQ-ADM-01) and a Member account view for the Group6 vegan platform, backed by Prisma mock data for User, Post, Blog and Video.",
+        "operations": [],
+        "outOfScope": [
+          "Phase 2 (AI chatbot, async moderation jobs, uploads)",
+          "schema.prisma changes or migrations",
+          "multer/video upload",
+          "REQ-ADM-02/03 content and category moderation beyond member status",
+          "password reset / OTP flow",
+          "publishing, deployment, push"
+        ],
+        "outputs": [
+          "Prisma seed data for User, Post, Blog and Video",
+          "auth and admin API endpoints",
+          "login page, member page and admin dashboard",
+          "requirement-by-requirement evidence report"
+        ],
+        "permissions": [
+          "write server and client source under the workspace",
+          "run npm install in client/, npm typecheck/build, prisma validate/seed against the configured DATABASE_URL",
+          "start dev servers on 5000/5173",
+          "git local commit"
+        ]
+      },
+      "invalidatedStages": [
+        "contract",
+        "blueprint",
+        "implementation",
+        "verification",
+        "delivery"
+      ]
+    }
+  ]
+}
