@@ -6,6 +6,7 @@ import { requireAuth } from './middleware/auth.middleware.js';
 import { errorHandler } from './middleware/error.middleware.js';
 import { requireRole, ROLES } from './middleware/rbac.middleware.js';
 import aiRouter from './modules/ai/ai.routes.js';
+import adminRouter from './modules/admin/admin.routes.js';
 import authRouter from './modules/auth/auth.routes.js';
 import {
   createCategoryHandler,
@@ -56,6 +57,7 @@ function createApiRouter() {
   api.use('/food-diary', foodDiaryRouter);
   api.use('/ai', aiRouter);
   api.use('/posts', postsRouter);
+  api.use('/admin', adminRouter);
 
   // Exact api-spec.md top-level aliases
   api.get('/diet-types', listDietTypesHandler);
