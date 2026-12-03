@@ -1,15 +1,76 @@
 import cors from 'cors';
-import express from 'express';
+import express, { Router } from 'express';
 import helmet from 'helmet';
 import { env } from './config/env.js';
+import { requireAuth } from './middleware/auth.middleware.js';
 import { errorHandler } from './middleware/error.middleware.js';
+import { requireRole, ROLES } from './middleware/rbac.middleware.js';
 import aiRouter from './modules/ai/ai.routes.js';
 import authRouter from './modules/auth/auth.routes.js';
+import {
+  createCategoryHandler,
+  createDietTypeHandler,
+  deleteCategoryHandler,
+  deleteDietTypeHandler,
+  listDietTypesHandler,
+  updateCategoryHandler,
+  updateDietTypeHandler,
+} from './modules/categories/categories.controller.js';
 import categoriesRouter from './modules/categories/categories.routes.js';
 import mealPlansRouter from './modules/meal-plans/meal-plans.routes.js';
+import {
+  getRecipeByIdHandler,
+  getRecipeSuggestionsHandler,
+  listIngredientsHandler,
+  listRecipesHandler,
+} from './modules/nutrition/nutrition.controller.js';
 import nutritionRouter from './modules/nutrition/nutrition.routes.js';
 import postsRouter from './modules/posts/posts.routes.js';
+import usersRouter from './modules/users/users.routes.js';
 import { sendError, sendSuccess } from './utils/response.js';
+
+function createApiRouter() {
+  const api = Router();
+
+  // Health check endpoint
+  api.get('/health', (_req, res) => {
+    return sendSuccess(
+      res,
+      {
+        status: 'ok',
+        environment: env.NODE_ENV,
+        databaseConfigured: Boolean(env.DATABASE_URL),
+        timestamp: new Date().toISOString(),
+      },
+      'Group6 Backend API is running',
+    );
+  });
+
+  // Domain module routes
+  api.use('/auth', authRouter);
+  api.use('/users', usersRouter);
+  api.use('/categories', categoriesRouter);
+  api.use('/nutrition', nutritionRouter);
+  api.use('/meal-plans', mealPlansRouter);
+  api.use('/ai', aiRouter);
+  api.use('/posts', postsRouter);
+
+  // Exact api-spec.md top-level aliases
+  api.get('/diet-types', listDietTypesHandler);
+  api.post('/admin/categories', requireAuth, requireRole(ROLES.ADMIN), createCategoryHandler);
+  api.patch('/admin/categories/:id', requireAuth, requireRole(ROLES.ADMIN), updateCategoryHandler);
+  api.delete('/admin/categories/:id', requireAuth, requireRole(ROLES.ADMIN), deleteCategoryHandler);
+  api.post('/admin/diet-types', requireAuth, requireRole(ROLES.ADMIN), createDietTypeHandler);
+  api.patch('/admin/diet-types/:id', requireAuth, requireRole(ROLES.ADMIN), updateDietTypeHandler);
+  api.delete('/admin/diet-types/:id', requireAuth, requireRole(ROLES.ADMIN), deleteDietTypeHandler);
+
+  api.get('/ingredients', listIngredientsHandler);
+  api.get('/recipes', listRecipesHandler);
+  api.get('/recipes/suggestions', getRecipeSuggestionsHandler);
+  api.get('/recipes/:id', getRecipeByIdHandler);
+
+  return api;
+}
 
 export function createApp() {
   const app = express();
@@ -24,27 +85,9 @@ export function createApp() {
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
 
-  // Health check endpoint
-  app.get('/api/health', (_req, res) => {
-    return sendSuccess(
-      res,
-      {
-        status: 'ok',
-        environment: env.NODE_ENV,
-        databaseConfigured: Boolean(env.DATABASE_URL),
-        timestamp: new Date().toISOString(),
-      },
-      'Group6 Backend API is running',
-    );
-  });
-
-  // Domain module routes (add new modules here as team members implement them)
-  app.use('/api/auth', authRouter);
-  app.use('/api/categories', categoriesRouter);
-  app.use('/api/nutrition', nutritionRouter);
-  app.use('/api/meal-plans', mealPlansRouter);
-  app.use('/api/ai', aiRouter);
-  app.use('/api/posts', postsRouter);
+  const apiRouter = createApiRouter();
+  app.use('/api/v1', apiRouter);
+  app.use('/api', apiRouter);
 
   // 404 fallback
   app.use((_req, res) => {
