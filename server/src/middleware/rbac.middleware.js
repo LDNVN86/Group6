@@ -1,4 +1,3 @@
-import type { NextFunction, Request, Response } from 'express';
 import { AppError } from './error.middleware.js';
 
 /**
@@ -8,13 +7,13 @@ import { AppError } from './error.middleware.js';
 export const ROLES = {
   ADMIN: 1,
   MEMBER: 2,
-} as const;
+};
 
 /**
  * Restricts route access to users having one of the allowed role IDs.
  */
-export function requireRole(...allowedRoles: number[]) {
-  return (req: Request, _res: Response, next: NextFunction) => {
+export function requireRole(...allowedRoles) {
+  return (req, _res, next) => {
     if (!req.user) {
       return next(new AppError('Authentication required', 401));
     }

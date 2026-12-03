@@ -10,5 +10,3 @@ export const listPostsQuerySchema = z.object({
 export const postIdParamSchema = z.object({
   id: z.coerce.number().int().positive(),
 });
-
-export type ListPostsQuery = z.infer<typeof listPostsQuerySchema>;

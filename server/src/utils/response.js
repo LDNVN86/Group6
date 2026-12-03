@@ -1,14 +1,7 @@
-import type { Response } from 'express';
-
 /**
  * Send a standardized JSON success response.
  */
-export function sendSuccess<T>(
-  res: Response,
-  data: T,
-  message = 'Success',
-  statusCode = 200,
-) {
+export function sendSuccess(res, data, message = 'Success', statusCode = 200) {
   return res.status(statusCode).json({
     success: true,
     message,
@@ -19,12 +12,7 @@ export function sendSuccess<T>(
 /**
  * Send a standardized JSON error response.
  */
-export function sendError(
-  res: Response,
-  message = 'Internal Server Error',
-  statusCode = 500,
-  details?: unknown,
-) {
+export function sendError(res, message = 'Internal Server Error', statusCode = 500, details) {
   return res.status(statusCode).json({
     success: false,
     message,

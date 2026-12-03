@@ -1,10 +1,9 @@
-import type { NextFunction, Request, Response } from 'express';
 import { AppError } from '../../middleware/error.middleware.js';
 import { sendSuccess } from '../../utils/response.js';
 import * as postsService from './posts.service.js';
 import { listPostsQuerySchema, postIdParamSchema } from './posts.validation.js';
 
-export async function getPostsHandler(req: Request, res: Response, next: NextFunction) {
+export async function getPostsHandler(req, res, next) {
   try {
     const query = listPostsQuerySchema.parse(req.query);
     const result = await postsService.listPosts(query);
@@ -14,7 +13,7 @@ export async function getPostsHandler(req: Request, res: Response, next: NextFun
   }
 }
 
-export async function getPostByIdHandler(req: Request, res: Response, next: NextFunction) {
+export async function getPostByIdHandler(req, res, next) {
   try {
     const { id } = postIdParamSchema.parse(req.params);
     const post = await postsService.getPostById(id);

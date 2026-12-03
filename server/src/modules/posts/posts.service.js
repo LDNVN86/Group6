@@ -1,5 +1,3 @@
-import type { ListPostsQuery } from './posts.validation.js';
-
 /**
  * Prototype mock data matching Post + Blog / Video models in server/prisma/schema.prisma.
  * Replace these arrays with Prisma queries (`prisma.post.findMany(...)`) once DB seed is ready.
@@ -40,7 +38,7 @@ const MOCK_POSTS = [
   },
 ];
 
-export async function listPosts(query: ListPostsQuery) {
+export async function listPosts(query) {
   let items = MOCK_POSTS.filter((p) => p.status === 'PUBLISHED');
 
   if (query.type) {
@@ -71,6 +69,6 @@ export async function listPosts(query: ListPostsQuery) {
   };
 }
 
-export async function getPostById(postId: number) {
+export async function getPostById(postId) {
   return MOCK_POSTS.find((p) => p.post_id === postId && p.status === 'PUBLISHED') ?? null;
 }
