@@ -6,6 +6,7 @@ const authRouter = Router();
 authRouter.post('/register', registerHandler);
 authRouter.post('/login', loginHandler);
 authRouter.post('/refresh', refreshHandler);
+authRouter.post('/forgot-password/otp', forgotPasswordHandler);
 authRouter.post('/forgot-password', forgotPasswordHandler);
 authRouter.post('/reset-password', resetPasswordHandler);
 // Protected auth routes

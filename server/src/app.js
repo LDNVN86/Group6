@@ -17,6 +17,7 @@ import {
   updateDietTypeHandler,
 } from './modules/categories/categories.controller.js';
 import categoriesRouter from './modules/categories/categories.routes.js';
+import foodDiaryRouter from './modules/meal-plans/food-diary.routes.js';
 import mealPlansRouter from './modules/meal-plans/meal-plans.routes.js';
 import {
   getRecipeByIdHandler,
@@ -52,6 +53,7 @@ function createApiRouter() {
   api.use('/categories', categoriesRouter);
   api.use('/nutrition', nutritionRouter);
   api.use('/meal-plans', mealPlansRouter);
+  api.use('/food-diary', foodDiaryRouter);
   api.use('/ai', aiRouter);
   api.use('/posts', postsRouter);
 
