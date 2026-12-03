@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import { env } from './config/env.js';
 import { errorHandler } from './middleware/error.middleware.js';
 import authRouter from './modules/auth/auth.routes.js';
+import categoriesRouter from './modules/categories/categories.routes.js';
 import postsRouter from './modules/posts/posts.routes.js';
 import { sendError, sendSuccess } from './utils/response.js';
 
@@ -36,6 +37,7 @@ export function createApp() {
 
   // Domain module routes (add new modules here as team members implement them)
   app.use('/api/auth', authRouter);
+  app.use('/api/categories', categoriesRouter);
   app.use('/api/posts', postsRouter);
 
   // 404 fallback
