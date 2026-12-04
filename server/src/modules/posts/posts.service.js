@@ -1,45 +1,31 @@
-/**
- * Prototype mock data matching Post + Blog / Video models in server/prisma/schema.prisma.
- * Replace these arrays with Prisma queries (`prisma.post.findMany(...)`) once DB seed is ready.
- */
-const MOCK_POSTS = [
-  {
-    post_id: 1,
-    author_id: 1,
-    post_type: 'BLOG',
-    status: 'PUBLISHED',
-    created_at: '2026-12-01T08:00:00.000Z',
-    author: { user_id: 1, full_name: 'Group6 Admin' },
-    blog: {
-      post_id: 1,
-      title: '5 Món Chay Thanh Đạm Dễ Làm Trong 15 Phút',
-      content: 'Đậu hũ sốt cà chua, canh rong biển đậu hũ non, salad bơ hạt chia...',
-      attached_video_id: null,
-    },
-    video: null,
-    categories: ['Món chính (Main Course)'],
-  },
-  {
-    post_id: 2,
-    author_id: 1,
-    post_type: 'VIDEO',
-    status: 'PUBLISHED',
-    created_at: '2026-12-02T09:30:00.000Z',
-    author: { user_id: 1, full_name: 'Group6 Admin' },
-    blog: null,
-    video: {
-      post_id: 2,
-      title: 'Cách Nấu Phở Chay Nước Dùng Ngọt Tự Nhiên Từ Rau Củ',
-      video_url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
-      thumbnail_url: 'https://placehold.co/640x360?text=Pho+Chay',
-      duration: 480,
-    },
-    categories: ['Món chính (Main Course)', 'Món canh & Súp (Soup)'],
-  },
-];
+import { mockStore } from '../admin/admin.mock.data.js';
+
+function formatPublicPost(post) {
+  const author = mockStore.members.find((m) => m.user_id === post.author_id);
+  const categories = (post.category_ids ?? [])
+    .map((cid) => mockStore.categories.find((c) => c.category_id === cid)?.name)
+    .filter(Boolean);
+
+  return {
+    post_id: post.post_id,
+    author_id: post.author_id,
+    post_type: post.post_type,
+    status: post.status,
+    created_at: post.created_at,
+    votes_count: post.votes_count ?? 0,
+    author: author
+      ? { user_id: author.user_id, full_name: author.full_name }
+      : { user_id: post.author_id, full_name: 'Group6 Member' },
+    blog: post.blog,
+    video: post.video,
+    categories,
+  };
+}
 
 export async function listPosts(query) {
-  let items = MOCK_POSTS.filter((p) => p.status === 'PUBLISHED');
+  let items = mockStore.posts
+    .filter((p) => p.status === 'PUBLISHED' && !p.deleted_at)
+    .map(formatPublicPost);
 
   if (query.type) {
     items = items.filter((p) => p.post_type === query.type);
@@ -49,7 +35,7 @@ export async function listPosts(query) {
     const kw = query.search.toLowerCase();
     items = items.filter((p) => {
       const title = p.blog?.title ?? p.video?.title ?? '';
-      const content = p.blog?.content ?? '';
+      const content = p.blog?.content ?? p.video?.transcript ?? '';
       return title.toLowerCase().includes(kw) || content.toLowerCase().includes(kw);
     });
   }
@@ -70,5 +56,8 @@ export async function listPosts(query) {
 }
 
 export async function getPostById(postId) {
-  return MOCK_POSTS.find((p) => p.post_id === postId && p.status === 'PUBLISHED') ?? null;
+  const post = mockStore.posts.find(
+    (p) => p.post_id === postId && p.status === 'PUBLISHED' && !p.deleted_at,
+  );
+  return post ? formatPublicPost(post) : null;
 }

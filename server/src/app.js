@@ -5,6 +5,8 @@ import { env } from './config/env.js';
 import { requireAuth } from './middleware/auth.middleware.js';
 import { errorHandler } from './middleware/error.middleware.js';
 import { requireRole, ROLES } from './middleware/rbac.middleware.js';
+import { isAdminMockMode } from './modules/admin/admin.auth.middleware.js';
+import adminRouter from './modules/admin/admin.routes.js';
 import aiRouter from './modules/ai/ai.routes.js';
 import authRouter from './modules/auth/auth.routes.js';
 import {
@@ -59,12 +61,17 @@ function createApiRouter() {
 
   // Exact api-spec.md top-level aliases
   api.get('/diet-types', listDietTypesHandler);
-  api.post('/admin/categories', requireAuth, requireRole(ROLES.ADMIN), createCategoryHandler);
-  api.patch('/admin/categories/:id', requireAuth, requireRole(ROLES.ADMIN), updateCategoryHandler);
-  api.delete('/admin/categories/:id', requireAuth, requireRole(ROLES.ADMIN), deleteCategoryHandler);
-  api.post('/admin/diet-types', requireAuth, requireRole(ROLES.ADMIN), createDietTypeHandler);
-  api.patch('/admin/diet-types/:id', requireAuth, requireRole(ROLES.ADMIN), updateDietTypeHandler);
-  api.delete('/admin/diet-types/:id', requireAuth, requireRole(ROLES.ADMIN), deleteDietTypeHandler);
+  if (isAdminMockMode()) {
+    api.use('/admin', adminRouter);
+  } else {
+    api.post('/admin/categories', requireAuth, requireRole(ROLES.ADMIN), createCategoryHandler);
+    api.patch('/admin/categories/:id', requireAuth, requireRole(ROLES.ADMIN), updateCategoryHandler);
+    api.delete('/admin/categories/:id', requireAuth, requireRole(ROLES.ADMIN), deleteCategoryHandler);
+    api.post('/admin/diet-types', requireAuth, requireRole(ROLES.ADMIN), createDietTypeHandler);
+    api.patch('/admin/diet-types/:id', requireAuth, requireRole(ROLES.ADMIN), updateDietTypeHandler);
+    api.delete('/admin/diet-types/:id', requireAuth, requireRole(ROLES.ADMIN), deleteDietTypeHandler);
+    api.use('/admin', adminRouter);
+  }
 
   api.get('/ingredients', listIngredientsHandler);
   api.get('/recipes', listRecipesHandler);

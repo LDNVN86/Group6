@@ -9,6 +9,7 @@ const envSchema = z.object({
   JWT_REFRESH_SECRET: z.string().min(1).default('dev-refresh-secret-change-me'),
   CLIENT_URL: z.string().default('http://localhost:5173'),
   GEMINI_API_KEY: z.string().optional().default(''),
+  ADMIN_MOCK_MODE: z.string().optional().default(''),
 });
 
 const parsed = envSchema.safeParse(process.env);
