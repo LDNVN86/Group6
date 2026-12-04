@@ -45,7 +45,7 @@ async function main() {
   const adminEmail = 'admin@group6.local';
   const passwordHash = await bcrypt.hash('Admin@123', 10);
 
-  await prisma.user.upsert({
+  const adminUser = await prisma.user.upsert({
     where: { email: adminEmail },
     update: {},
     create: {
@@ -56,6 +56,64 @@ async function main() {
       status: 'ACTIVE',
     },
   });
+
+  // 4. Seed sample Posts (1 BLOG + 1 VIDEO) idempotently when posts table is empty
+  const existingPostCount = await prisma.post.count();
+  if (existingPostCount === 0) {
+    const mainCourseCategory = await prisma.category.findUnique({
+      where: { name: 'Món chính (Main Course)' },
+    });
+    const soupCategory = await prisma.category.findUnique({
+      where: { name: 'Món canh & Súp (Soup)' },
+    });
+
+    await prisma.post.create({
+      data: {
+        author_id: adminUser.user_id,
+        post_type: 'BLOG',
+        status: 'PUBLISHED',
+        blog: {
+          create: {
+            title: '5 Món Chay Thanh Đạm Dễ Làm Trong 15 Phút',
+            content:
+              'Đậu hũ sốt cà chua, canh rong biển đậu hũ non, salad bơ hạt chia và rau củ hấp chấm xì dầu gừng giúp bữa cơm chay đủ chất mà nhanh gọn.',
+          },
+        },
+        ...(mainCourseCategory && {
+          post_categories: {
+            create: [{ category_id: mainCourseCategory.category_id }],
+          },
+        }),
+      },
+    });
+
+    await prisma.post.create({
+      data: {
+        author_id: adminUser.user_id,
+        post_type: 'VIDEO',
+        status: 'PUBLISHED',
+        video: {
+          create: {
+            title: 'Cách Nấu Phở Chay Nước Dùng Ngọt Tự Nhiên Từ Rau Củ',
+            video_url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+            thumbnail_url: 'https://placehold.co/640x360?text=Pho+Chay',
+            duration: 480,
+            transcript:
+              'Hầm củ cải trắng, cà rốt, hành tây nướng cùng hoa hồi, quế chi trong 45 phút để lấy nước dùng phở chay thanh ngọt.',
+          },
+        },
+        ...(mainCourseCategory &&
+          soupCategory && {
+            post_categories: {
+              create: [
+                { category_id: mainCourseCategory.category_id },
+                { category_id: soupCategory.category_id },
+              ],
+            },
+          }),
+      },
+    });
+  }
 
   console.log('Seed completed successfully!');
 }
