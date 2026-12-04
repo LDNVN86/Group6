@@ -30,6 +30,7 @@ import {
 } from './modules/nutrition/nutrition.controller.js';
 import nutritionRouter from './modules/nutrition/nutrition.routes.js';
 import postsRouter from './modules/posts/posts.routes.js';
+import restaurantsRouter from './modules/restaurants/restaurants.routes.js';
 import usersRouter from './modules/users/users.routes.js';
 import { sendError, sendSuccess } from './utils/response.js';
 
@@ -59,6 +60,7 @@ function createApiRouter() {
   api.use('/food-diary', foodDiaryRouter);
   api.use('/ai', aiRouter);
   api.use('/posts', postsRouter);
+  api.use('/restaurants', restaurantsRouter);
   api.use('/', interactionsRouter);
 
   // Exact api-spec.md top-level aliases
