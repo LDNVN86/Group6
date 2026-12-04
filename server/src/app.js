@@ -19,6 +19,7 @@ import {
   updateDietTypeHandler,
 } from './modules/categories/categories.controller.js';
 import categoriesRouter from './modules/categories/categories.routes.js';
+import interactionsRouter from './modules/interactions/interactions.routes.js';
 import foodDiaryRouter from './modules/meal-plans/food-diary.routes.js';
 import mealPlansRouter from './modules/meal-plans/meal-plans.routes.js';
 import {
@@ -58,6 +59,7 @@ function createApiRouter() {
   api.use('/food-diary', foodDiaryRouter);
   api.use('/ai', aiRouter);
   api.use('/posts', postsRouter);
+  api.use('/', interactionsRouter);
 
   // Exact api-spec.md top-level aliases
   api.get('/diet-types', listDietTypesHandler);
