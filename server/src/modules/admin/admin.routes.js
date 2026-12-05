@@ -1,61 +1,64 @@
 import { Router } from 'express';
 import { requireAdminAccess } from './admin.auth.middleware.js';
 import {
-  createAiLogHandler,
-  createAiModelHandler,
-  createCategoryHandler,
-  createCommentHandler,
-  createDietTypeHandler,
-  createMemberHandler,
-  createModerationJobHandler,
-  createPostHandler,
-  createReportHandler,
-  deleteAiGenerationHandler,
-  deleteAiLogHandler,
-  deleteAiModelHandler,
-  deleteCategoryHandler,
-  deleteCommentHandler,
-  deleteDietTypeHandler,
-  deleteMemberHandler,
-  deleteModerationJobHandler,
-  deletePostHandler,
-  deleteReportHandler,
-  getAdminSessionHandler,
-  getAiLogByIdHandler,
-  getAiModelByIdHandler,
-  getAiMonitorMetricsHandler,
-  getCategoryByIdHandler,
-  getCommentByIdHandler,
-  getDashboardHandler,
-  getDietTypeByIdHandler,
-  getMemberByIdHandler,
-  getMemberPostsHandler,
-  getModerationJobByIdHandler,
-  getPostByIdHandler,
-  getReportByIdHandler,
-  listAiGenerationsHandler,
-  listAiLogsHandler,
-  listAiModelsHandler,
-  listCategoriesHandler,
-  listCommentsHandler,
-  listDietTypesHandler,
-  listMembersHandler,
-  listModerationJobsHandler,
-  listPostsHandler,
-  listReportsHandler,
-  resetMockDataHandler,
-  reviewModerationJobHandler,
-  updateAiLogHandler,
-  updateAiModelHandler,
-  updateCategoryHandler,
-  updateCommentHandler,
-  updateCommentStatusHandler,
-  updateDietTypeHandler,
-  updateMemberHandler,
-  updateMemberStatusHandler,
-  updatePostHandler,
-  updatePostStatusHandler,
-  updateReportHandler,
+    createAiLogHandler,
+    createAiModelHandler,
+    createCategoryHandler,
+    createCommentHandler,
+    createDietTypeHandler,
+    createMemberHandler,
+    createModerationJobHandler,
+    createPostHandler,
+    createReportHandler,
+    deleteAiGenerationHandler,
+    deleteAiLogHandler,
+    deleteAiModelHandler,
+    deleteCategoryHandler,
+    deleteCommentHandler,
+    deleteDietTypeHandler,
+    deleteMemberHandler,
+    deleteModerationJobHandler,
+    deletePostHandler,
+    deleteReportHandler,
+    getAdminSessionHandler,
+    getAiLogByIdHandler,
+    getAiModelByIdHandler,
+    getAiMonitorMetricsHandler,
+    getCategoryByIdHandler,
+    getCommentByIdHandler,
+    getDashboardHandler,
+    getDietTypeByIdHandler,
+    getMemberByIdHandler,
+    getMemberPostsHandler,
+    getModerationJobByIdHandler,
+    getPostByIdHandler,
+    getReportByIdHandler,
+    listAiGenerationsHandler,
+    listAiLogsHandler,
+    listAiModelsHandler,
+    listCategoriesHandler,
+    listCommentsHandler,
+    listDietTypesHandler,
+    listMembersHandler,
+    listModerationJobsHandler,
+    listPostsHandler,
+    listReportsHandler,
+    listFilteredMembersHandler,
+    listFilteredPostsHandler,
+    listFilteredCommentsHandler,
+    resetMockDataHandler,
+    reviewModerationJobHandler,
+    updateAiLogHandler,
+    updateAiModelHandler,
+    updateCategoryHandler,
+    updateCommentHandler,
+    updateCommentStatusHandler,
+    updateDietTypeHandler,
+    updateMemberHandler,
+    updateMemberStatusHandler,
+    updatePostHandler,
+    updatePostStatusHandler,
+    updateReportHandler,
 } from './admin.controller.js';
 
 const adminRouter = Router();
@@ -78,6 +81,7 @@ adminRouter.get('/members/:id/posts', getMemberPostsHandler);
 adminRouter.patch('/members/:id', updateMemberHandler);
 adminRouter.patch('/members/:id/status', updateMemberStatusHandler);
 adminRouter.delete('/members/:id', deleteMemberHandler);
+adminRouter.get('/members/filter', listFilteredMembersHandler);
 
 // Tab 3: Posts (Blogs & Videos) CRUD (AdminPostsTab)
 adminRouter.get('/posts', listPostsHandler);
@@ -86,6 +90,7 @@ adminRouter.get('/posts/:id', getPostByIdHandler);
 adminRouter.patch('/posts/:id', updatePostHandler);
 adminRouter.patch('/posts/:id/status', updatePostStatusHandler);
 adminRouter.delete('/posts/:id', deletePostHandler);
+adminRouter.get('/posts/filter', listFilteredPostsHandler);
 
 // Tab 4: Comments CRUD (AdminCommentsTab)
 adminRouter.get('/comments', listCommentsHandler);
@@ -94,6 +99,7 @@ adminRouter.get('/comments/:id', getCommentByIdHandler);
 adminRouter.patch('/comments/:id', updateCommentHandler);
 adminRouter.patch('/comments/:id/status', updateCommentStatusHandler);
 adminRouter.delete('/comments/:id', deleteCommentHandler);
+adminRouter.get('/comments/filter', listFilteredCommentsHandler);
 
 // Tab 5: Categories & Diet Types CRUD (AdminCategoriesTab)
 adminRouter.get('/categories', listCategoriesHandler);

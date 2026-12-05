@@ -1,6 +1,5 @@
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
-import { MOCK_USERS } from '../data/mockStore.js';
 import { AppError } from './error.middleware.js';
 
 async function verifyAndLoadUser(token) {

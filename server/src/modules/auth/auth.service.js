@@ -2,7 +2,6 @@ import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { env } from '../../config/env.js';
-import { MOCK_POSTS, MOCK_USERS, hydratePost, nextUserId } from '../../data/mockStore.js';
 import { AppError } from '../../middleware/error.middleware.js';
 import { ROLES } from '../../middleware/rbac.middleware.js';
 
