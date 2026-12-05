@@ -1,46 +1,118 @@
-import {
-  MOCK_BLOGS,
-  MOCK_POSTS,
-  MOCK_USERS,
-  MOCK_VIDEOS,
-  hydratePost,
-  nextPostId,
-} from '../../data/mockStore.js';
+import { prisma } from '../../config/prisma.js';
 import { AppError } from '../../middleware/error.middleware.js';
+import { ROLES } from '../../middleware/rbac.middleware.js';
 
-function isAuthorActive(authorId) {
-  const author = MOCK_USERS.find((u) => u.user_id === authorId);
-  return Boolean(author && !author.deleted_at && author.status === 'ACTIVE');
-}
+const postInclude = {
+  author: {
+    select: {
+      user_id: true,
+      full_name: true,
+    },
+  },
+  blog: true,
+  video: true,
+  post_categories: {
+    include: {
+      category: true,
+    },
+  },
+  attachments: true,
+  _count: {
+    select: {
+      comments: true,
+      post_votes: true,
+    },
+  },
+};
 
-export async function listPosts(query) {
-  let items = MOCK_POSTS
-    .filter((p) => p.status === 'PUBLISHED' && !p.deleted_at && isAuthorActive(p.author_id))
-    .map(hydratePost);
-
-  if (query.type) {
-    items = items.filter((p) => p.post_type === query.type);
+async function validateCategoryIds(tx, categoryIds) {
+  if (!categoryIds || categoryIds.length === 0) {
+    return [];
   }
 
-  if (query.authorId) {
-    items = items.filter((p) => p.author_id === query.authorId);
+  const uniqueIds = Array.from(new Set(categoryIds));
+  const found = await tx.category.findMany({
+    where: { category_id: { in: uniqueIds } },
+    select: { category_id: true },
+  });
+
+  if (found.length !== uniqueIds.length) {
+    throw new AppError('One or more categories do not exist', 400);
+  }
+
+  return uniqueIds;
+}
+
+async function validateAttachedVideo(tx, videoId) {
+  if (videoId == null) {
+    return;
+  }
+
+  const video = await tx.video.findFirst({
+    where: {
+      post_id: videoId,
+      post: { deleted_at: null },
+    },
+    select: { post_id: true },
+  });
+
+  if (!video) {
+    throw new AppError('Attached video does not exist', 400);
+  }
+}
+
+function assertPostOwnership(post, userId, userRole) {
+  if (!post || post.deleted_at) {
+    throw new AppError('Post not found', 404);
+  }
+
+  if (post.author_id !== userId && userRole !== ROLES.ADMIN) {
+    throw new AppError('Forbidden: you can only modify your own posts', 403);
+  }
+}
+
+/**
+ * Lists public published posts (REQ-GST-01) with type, category, search, and pagination.
+ */
+export async function listPosts(query) {
+  const where = {
+    status: 'PUBLISHED',
+    deleted_at: null,
+  };
+
+  if (query.type) {
+    where.post_type = query.type;
+  }
+
+  if (query.categoryId) {
+    where.post_categories = {
+      some: { category_id: query.categoryId },
+    };
   }
 
   if (query.search) {
-    const kw = query.search.toLowerCase();
-    items = items.filter((p) => {
-      const title = p.blog?.title ?? p.video?.title ?? '';
-      const content = p.blog?.content ?? p.video?.transcript ?? '';
-      return title.toLowerCase().includes(kw) || content.toLowerCase().includes(kw);
-    });
+    where.OR = [
+      { blog: { title: { contains: query.search, mode: 'insensitive' } } },
+      { blog: { content: { contains: query.search, mode: 'insensitive' } } },
+      { video: { title: { contains: query.search, mode: 'insensitive' } } },
+    ];
   }
 
-  const total = items.length;
-  const start = (query.page - 1) * query.limit;
-  const paginated = items.slice(start, start + query.limit);
+  const skip = (query.page - 1) * query.limit;
+
+  const [items, total] = await Promise.all([
+    prisma.post.findMany({
+      where,
+      include: postInclude,
+      orderBy: { created_at: 'desc' },
+      skip,
+      take: query.limit,
+    }),
+    prisma.post.count({ where }),
+  ]);
 
   return {
-    items: paginated,
+    items,
     pagination: {
       page: query.page,
       limit: query.limit,
@@ -50,75 +122,229 @@ export async function listPosts(query) {
   };
 }
 
+/**
+ * Fetches a single published, non-deleted post by ID.
+ */
 export async function getPostById(postId) {
-  const post = MOCK_POSTS.find(
-    (p) => p.post_id === postId && p.status === 'PUBLISHED' && !p.deleted_at && isAuthorActive(p.author_id),
-  );
-  return post ? hydratePost(post) : null;
+  return prisma.post.findFirst({
+    where: {
+      post_id: postId,
+      status: 'PUBLISHED',
+      deleted_at: null,
+    },
+    include: postInclude,
+  });
 }
 
-export async function listMyPosts(userId) {
-  return MOCK_POSTS
-    .filter((p) => p.author_id === userId && !p.deleted_at)
-    .map(hydratePost);
-}
+/**
+ * Lists all non-deleted posts created by the authenticated user (REQ-USR-02).
+ */
+export async function listMyPosts(userId, query) {
+  const where = {
+    author_id: userId,
+    deleted_at: null,
+  };
 
-export async function createBlog(userId, input) {
-  if (!isAuthorActive(userId)) {
-    throw new AppError('Suspended or inactive users cannot create posts', 403);
+  if (query.type) {
+    where.post_type = query.type;
   }
 
-  const postId = nextPostId();
-  const post = {
-    post_id: postId,
-    author_id: userId,
-    post_type: 'BLOG',
-    status: 'PUBLISHED',
-    statusBeforeAccountDeletion: null,
-    moderationVersion: 0,
-    deleted_at: null,
-    created_at: new Date().toISOString(),
-  };
-  const blog = {
-    post_id: postId,
-    title: input.title,
-    content: input.content,
-    attached_video_id: input.attached_video_id ?? null,
-  };
-
-  MOCK_POSTS.push(post);
-  MOCK_BLOGS.push(blog);
-
-  return hydratePost(post);
-}
-
-export async function createVideo(userId, input) {
-  if (!isAuthorActive(userId)) {
-    throw new AppError('Suspended or inactive users cannot create posts', 403);
+  if (query.status) {
+    where.status = query.status;
   }
 
-  const postId = nextPostId();
-  const post = {
-    post_id: postId,
-    author_id: userId,
-    post_type: 'VIDEO',
-    status: 'PUBLISHED',
-    statusBeforeAccountDeletion: null,
-    moderationVersion: 0,
-    deleted_at: null,
-    created_at: new Date().toISOString(),
-  };
-  const video = {
-    post_id: postId,
-    title: input.title,
-    video_url: input.video_url,
-    thumbnail_url: input.thumbnail_url ?? null,
-    duration: input.duration ?? 0,
-    transcript: input.transcript ?? null,
-  };
+  const skip = (query.page - 1) * query.limit;
 
-  MOCK_POSTS.push(post);
-  MOCK_VIDEOS.push(video);
+  const [items, total] = await Promise.all([
+    prisma.post.findMany({
+      where,
+      include: postInclude,
+      orderBy: { created_at: 'desc' },
+      skip,
+      take: query.limit,
+    }),
+    prisma.post.count({ where }),
+  ]);
 
-  return hydratePost(post);
+  return {
+    items,
+    pagination: {
+      page: query.page,
+      limit: query.limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / query.limit)),
+    },
+  };
+}
+
+/**
+ * Creates a new BLOG or VIDEO post with optional categories and attachments (REQ-USR-02, REQ-USR-03).
+ */
+export async function createPost(userId, data) {
+  return prisma.$transaction(async (tx) => {
+    const uniqueCategoryIds = await validateCategoryIds(tx, data.categoryIds);
+
+    if (data.post_type === 'BLOG') {
+      await validateAttachedVideo(tx, data.attached_video_id);
+    }
+
+    const postCreateData = {
+      author: { connect: { user_id: userId } },
+      post_type: data.post_type,
+      status: 'PUBLISHED',
+      ...(uniqueCategoryIds.length > 0 && {
+        post_categories: {
+          create: uniqueCategoryIds.map((category_id) => ({ category_id })),
+        },
+      }),
+      ...(data.attachments &&
+        data.attachments.length > 0 && {
+          attachments: {
+            create: data.attachments.map((att) => ({
+              file_url: att.file_url,
+              file_type: att.file_type,
+              file_name: att.file_name ?? null,
+            })),
+          },
+        }),
+    };
+
+    if (data.post_type === 'BLOG') {
+      postCreateData.blog = {
+        create: {
+          title: data.title,
+          content: data.content,
+          attached_video_id: data.attached_video_id ?? null,
+        },
+      };
+    } else {
+      postCreateData.video = {
+        create: {
+          title: data.title,
+          video_url: data.video_url,
+          thumbnail_url: data.thumbnail_url ?? null,
+          duration: data.duration ?? 0,
+          transcript: data.transcript ?? null,
+        },
+      };
+    }
+
+    return tx.post.create({
+      data: postCreateData,
+      include: postInclude,
+    });
+  });
+}
+
+/**
+ * Updates an existing post after verifying ownership (or Admin role).
+ */
+export async function updatePost(postId, userId, userRole, data) {
+  const existing = await prisma.post.findUnique({
+    where: { post_id: postId },
+    include: { blog: true, video: true },
+  });
+
+  assertPostOwnership(existing, userId, userRole);
+  const post = existing;
+
+  return prisma.$transaction(async (tx) => {
+    const uniqueCategoryIds =
+      data.categoryIds !== undefined
+        ? await validateCategoryIds(tx, data.categoryIds)
+        : undefined;
+
+    if (post.post_type === 'BLOG') {
+      if (data.attached_video_id !== undefined) {
+        await validateAttachedVideo(tx, data.attached_video_id);
+      }
+
+      const blogUpdates = {};
+      if (data.title !== undefined) blogUpdates.title = data.title;
+      if (data.content !== undefined) blogUpdates.content = data.content;
+      if (data.attached_video_id !== undefined) {
+        blogUpdates.attached_video =
+          data.attached_video_id === null
+            ? { disconnect: true }
+            : { connect: { post_id: data.attached_video_id } };
+      }
+
+      if (Object.keys(blogUpdates).length > 0 && post.blog) {
+        await tx.blog.update({
+          where: { post_id: postId },
+          data: blogUpdates,
+        });
+      }
+    } else if (post.post_type === 'VIDEO') {
+      const videoUpdates = {};
+      if (data.title !== undefined) videoUpdates.title = data.title;
+      if (data.video_url !== undefined) videoUpdates.video_url = data.video_url;
+      if (data.thumbnail_url !== undefined) videoUpdates.thumbnail_url = data.thumbnail_url;
+      if (data.duration !== undefined) videoUpdates.duration = data.duration;
+      if (data.transcript !== undefined) videoUpdates.transcript = data.transcript;
+
+      if (Object.keys(videoUpdates).length > 0 && post.video) {
+        await tx.video.update({
+          where: { post_id: postId },
+          data: videoUpdates,
+        });
+      }
+    }
+
+    if (uniqueCategoryIds !== undefined) {
+      await tx.postCategory.deleteMany({ where: { post_id: postId } });
+      if (uniqueCategoryIds.length > 0) {
+        await tx.postCategory.createMany({
+          data: uniqueCategoryIds.map((category_id) => ({
+            post_id: postId,
+            category_id,
+          })),
+        });
+      }
+    }
+
+    if (data.attachments !== undefined) {
+      await tx.postAttachment.deleteMany({ where: { post_id: postId } });
+      if (data.attachments.length > 0) {
+        await tx.postAttachment.createMany({
+          data: data.attachments.map((att) => ({
+            post_id: postId,
+            file_url: att.file_url,
+            file_type: att.file_type,
+            file_name: att.file_name ?? null,
+          })),
+        });
+      }
+    }
+
+    return tx.post.findUniqueOrThrow({
+      where: { post_id: postId },
+      include: postInclude,
+    });
+  });
+}
+
+/**
+ * Soft-deletes a post after verifying ownership (or Admin role).
+ */
+export async function deletePost(postId, userId, userRole) {
+  const existing = await prisma.post.findUnique({
+    where: { post_id: postId },
+    select: { post_id: true, author_id: true, deleted_at: true },
+  });
+
+  assertPostOwnership(existing, userId, userRole);
+
+  return prisma.post.update({
+    where: { post_id: postId },
+    data: {
+      deleted_at: new Date(),
+      status: 'DELETED',
+    },
+    select: {
+      post_id: true,
+      status: true,
+      deleted_at: true,
+    },
+  });
 }

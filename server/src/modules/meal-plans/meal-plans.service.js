@@ -216,6 +216,51 @@ export async function createMealPlan(userId, input) {
         },
     });
 }
+export async function updateMealPlan(userId, planId, input) {
+    const existing = await prisma.mealPlan.findUnique({
+        where: { plan_id: planId },
+        select: { plan_id: true, user_id: true },
+    });
+    if (!existing || existing.user_id !== userId) {
+        throw new AppError('Meal plan not found', 404);
+    }
+    return prisma.$transaction(async (tx) => {
+        if (input.details !== undefined) {
+            await tx.mealPlanDetail.deleteMany({ where: { plan_id: planId } });
+        }
+        return tx.mealPlan.update({
+            where: { plan_id: planId },
+            data: {
+                ...(input.title !== undefined ? { title: input.title } : {}),
+                ...(input.startDate !== undefined ? { start_date: new Date(input.startDate) } : {}),
+                ...(input.endDate !== undefined ? { end_date: new Date(input.endDate) } : {}),
+                ...(input.targetCalories !== undefined ? { target_calories: input.targetCalories } : {}),
+                ...(input.details !== undefined
+                    ? {
+                        details: {
+                            create: input.details.map((d) => ({
+                                day_of_week: d.dayOfWeek,
+                                meal_type: d.mealType,
+                                recipe_id: d.recipeId ?? null,
+                                custom_food_name: d.customFoodName ?? null,
+                                calories: d.calories ?? null,
+                                protein: d.protein ?? null,
+                                carbs: d.carbs ?? null,
+                                fat: d.fat ?? null,
+                            })),
+                        },
+                    }
+                    : {}),
+            },
+            include: {
+                details: {
+                    orderBy: [{ day_of_week: 'asc' }, { plan_detail_id: 'asc' }],
+                    include: { recipe: true },
+                },
+            },
+        });
+    });
+}
 export async function deleteMealPlan(userId, planId) {
     const existing = await prisma.mealPlan.findUnique({
         where: { plan_id: planId },

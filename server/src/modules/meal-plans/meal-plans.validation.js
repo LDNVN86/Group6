@@ -36,3 +36,22 @@ export const createMealPlanSchema = z.object({
     }))
         .min(1, 'At least one meal item is required'),
 });
+export const updateMealPlanSchema = z.object({
+    title: z.string().trim().min(2).max(255).optional(),
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    targetCalories: z.number().positive().nullable().optional(),
+    details: z
+        .array(z.object({
+        dayOfWeek: z.number().int().min(1).max(7),
+        mealType: z.enum(['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK']),
+        recipeId: z.number().int().positive().optional(),
+        customFoodName: z.string().trim().max(255).optional(),
+        calories: z.number().nonnegative().optional(),
+        protein: z.number().nonnegative().optional(),
+        carbs: z.number().nonnegative().optional(),
+        fat: z.number().nonnegative().optional(),
+    }))
+        .min(1)
+        .optional(),
+});

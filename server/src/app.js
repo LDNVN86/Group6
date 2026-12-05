@@ -5,8 +5,9 @@ import { env } from './config/env.js';
 import { requireAuth } from './middleware/auth.middleware.js';
 import { errorHandler } from './middleware/error.middleware.js';
 import { requireRole, ROLES } from './middleware/rbac.middleware.js';
-import aiRouter from './modules/ai/ai.routes.js';
+import { isAdminMockMode } from './modules/admin/admin.auth.middleware.js';
 import adminRouter from './modules/admin/admin.routes.js';
+import aiRouter from './modules/ai/ai.routes.js';
 import authRouter from './modules/auth/auth.routes.js';
 import {
   createCategoryHandler,
@@ -18,6 +19,7 @@ import {
   updateDietTypeHandler,
 } from './modules/categories/categories.controller.js';
 import categoriesRouter from './modules/categories/categories.routes.js';
+import interactionsRouter from './modules/interactions/interactions.routes.js';
 import foodDiaryRouter from './modules/meal-plans/food-diary.routes.js';
 import mealPlansRouter from './modules/meal-plans/meal-plans.routes.js';
 import {
@@ -28,6 +30,7 @@ import {
 } from './modules/nutrition/nutrition.controller.js';
 import nutritionRouter from './modules/nutrition/nutrition.routes.js';
 import postsRouter from './modules/posts/posts.routes.js';
+import restaurantsRouter from './modules/restaurants/restaurants.routes.js';
 import usersRouter from './modules/users/users.routes.js';
 import { sendError, sendSuccess } from './utils/response.js';
 
@@ -57,16 +60,22 @@ function createApiRouter() {
   api.use('/food-diary', foodDiaryRouter);
   api.use('/ai', aiRouter);
   api.use('/posts', postsRouter);
-  api.use('/admin', adminRouter);
+  api.use('/restaurants', restaurantsRouter);
+  api.use('/', interactionsRouter);
 
   // Exact api-spec.md top-level aliases
   api.get('/diet-types', listDietTypesHandler);
-  api.post('/admin/categories', requireAuth, requireRole(ROLES.ADMIN), createCategoryHandler);
-  api.patch('/admin/categories/:id', requireAuth, requireRole(ROLES.ADMIN), updateCategoryHandler);
-  api.delete('/admin/categories/:id', requireAuth, requireRole(ROLES.ADMIN), deleteCategoryHandler);
-  api.post('/admin/diet-types', requireAuth, requireRole(ROLES.ADMIN), createDietTypeHandler);
-  api.patch('/admin/diet-types/:id', requireAuth, requireRole(ROLES.ADMIN), updateDietTypeHandler);
-  api.delete('/admin/diet-types/:id', requireAuth, requireRole(ROLES.ADMIN), deleteDietTypeHandler);
+  if (isAdminMockMode()) {
+    api.use('/admin', adminRouter);
+  } else {
+    api.post('/admin/categories', requireAuth, requireRole(ROLES.ADMIN), createCategoryHandler);
+    api.patch('/admin/categories/:id', requireAuth, requireRole(ROLES.ADMIN), updateCategoryHandler);
+    api.delete('/admin/categories/:id', requireAuth, requireRole(ROLES.ADMIN), deleteCategoryHandler);
+    api.post('/admin/diet-types', requireAuth, requireRole(ROLES.ADMIN), createDietTypeHandler);
+    api.patch('/admin/diet-types/:id', requireAuth, requireRole(ROLES.ADMIN), updateDietTypeHandler);
+    api.delete('/admin/diet-types/:id', requireAuth, requireRole(ROLES.ADMIN), deleteDietTypeHandler);
+    api.use('/admin', adminRouter);
+  }
 
   api.get('/ingredients', listIngredientsHandler);
   api.get('/recipes', listRecipesHandler);
