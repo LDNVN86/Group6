@@ -1,0 +1,196 @@
+/* D:/SWP391/SWP391/client/src/features/restaurants/styles/restaurantProposal.css */
+
+.cx-proposal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cx-proposal-section {
+  padding: 16px;
+  border-radius: 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.cx-proposal-section.is-primary {
+  background: #f4fbf7;
+  border-color: #d1fae5;
+}
+
+.cx-proposal-section-title {
+  margin: 0 0 12px;
+  font-size: 13px;
+  font-weight: 750;
+  color: #065f46;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cx-proposal-section-title .bi {
+  font-size: 15px;
+  color: #059669;
+}
+
+.cx-proposal-section-title.is-secondary {
+  color: #334155;
+}
+
+.cx-proposal-section-title.is-secondary .bi {
+  color: #64748b;
+}
+
+.cx-gps-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px dashed #a7f3d0;
+  margin-top: 8px;
+}
+
+.cx-gps-info {
+  font-size: 12px;
+  color: #475569;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.cx-gps-info.is-success {
+  color: #047857;
+  font-weight: 650;
+}
+
+.cx-gps-btn {
+  border: 1px solid #86efac;
+  border-radius: 8px;
+  background: #ecfdf5;
+  color: #065f46;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 0.15s ease;
+}
+
+.cx-gps-btn:hover:not(:disabled) {
+  background: #d1fae5;
+  border-color: #34d399;
+}
+
+.cx-gps-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.cx-proposal-notice {
+  font-size: 11px;
+  color: #64748b;
+  line-height: 1.5;
+  margin: 4px 0 0;
+  text-align: center;
+}
+
+/* Checkbox card tiêu chuẩn ăn chay */
+.cx-proposal-check-card {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  transition: all 0.2s ease;
+}
+
+.cx-proposal-check-card:hover {
+  border-color: #86efac;
+  background: #fbfdfc;
+}
+
+.cx-proposal-check-card.is-checked {
+  background: #f0fdf4;
+  border-color: #86efac;
+  box-shadow: 0 1px 3px rgba(16, 185, 129, 0.08);
+}
+
+.cx-proposal-form .cx-proposal-check-card .form-check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 !important;
+  padding: 0 !important;
+  cursor: pointer;
+}
+
+.cx-proposal-form .cx-proposal-check-card .form-check-input {
+  display: inline-block !important;
+  float: none !important;
+  width: 1.25rem !important;
+  height: 1.25rem !important;
+  min-width: 1.25rem;
+  max-width: 1.25rem;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 1.5px solid #94a3b8 !important;
+  border-radius: 5px !important;
+  background-color: #ffffff;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.cx-proposal-form .cx-proposal-check-card .form-check-input:checked {
+  background-color: #15803d !important;
+  border-color: #15803d !important;
+}
+
+.cx-proposal-form .cx-proposal-check-card .form-check-input:focus {
+  border-color: #059669 !important;
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.15) !important;
+  outline: none;
+}
+
+.cx-proposal-form .cx-proposal-check-card .form-check-label {
+  display: block !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  cursor: pointer;
+  user-select: none;
+  flex: 1;
+}
+
+.cx-proposal-check-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cx-proposal-check-title {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 650;
+  color: #1e293b;
+  line-height: 1.35;
+}
+
+.cx-proposal-check-card.is-checked .cx-proposal-check-title {
+  color: #065f46;
+}
+
+.cx-proposal-check-desc {
+  display: block;
+  font-size: 12px;
+  color: #64748b;
+  line-height: 1.35;
+}
+
+.cx-proposal-check-card.is-checked .cx-proposal-check-desc {
+  color: #047857;
+}

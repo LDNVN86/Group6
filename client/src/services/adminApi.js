@@ -1,4 +1,5 @@
 import { emitSyncEvent } from '../utils/syncEvents.js';
+import { mockRequest } from './mockApi.js';
 
 const BASE_URL = '/api/v1/admin';
 const PUBLIC_BASE_URL = '/api/v1';
@@ -11,49 +12,13 @@ export function setApiMockRole(role) {
 
 export const publicApi = {
   async listPosts(params) {
-    const url = new URL(`${PUBLIC_BASE_URL}/posts`, window.location.origin);
-    if (params) {
-      Object.entries(params).forEach(([key, value]) => {
-        if (value !== undefined && value !== null && value !== '') {
-          url.searchParams.set(key, String(value));
-        }
-      });
-    }
-    const res = await fetch(url.toString());
-    const payload = await res.json().catch(() => ({}));
-    if (!res.ok || payload.success === false) {
-      throw new Error(payload.message || `HTTP ${res.status}`);
-    }
+    const payload = await mockRequest({ url: `${PUBLIC_BASE_URL}/posts`, params });
     return payload.data;
   },
 };
 
 async function request(path, { method = 'GET', body, params } = {}) {
-  const url = new URL(`${BASE_URL}${path}`, window.location.origin);
-  if (params) {
-    Object.entries(params).forEach(([key, value]) => {
-      if (value !== undefined && value !== null && value !== '') {
-        url.searchParams.set(key, String(value));
-      }
-    });
-  }
-
-  const res = await fetch(url.toString(), {
-    method,
-    headers: {
-      'x-mock-role': currentMockRole,
-      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-
-  const payload = await res.json().catch(() => ({}));
-  if (!res.ok || payload.success === false) {
-    const err = new Error(payload.message || `HTTP ${res.status}`);
-    err.status = res.status;
-    err.details = payload.details;
-    throw err;
-  }
+  const payload = await mockRequest({ url: `${BASE_URL}${path}`, method, data: body, params, headers: { 'x-mock-role': currentMockRole } });
   if (method !== 'GET') {
     emitSyncEvent('*');
   }

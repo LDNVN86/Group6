@@ -1,346 +1,243 @@
+// D:/SWP391/SWP391/client/src/pages/admin/AdminAi.jsx
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Badge, Button, Col, Form, Modal, Row, Spinner, Table } from 'react-bootstrap';
+import { Link } from 'react-router';
 import { useDatabase } from '../../hooks/useDatabase.js';
-import { adminApi } from '../../services/adminApi.js';
+import {
+  adminClearChatCache, adminGetGuestQuota, adminListLogs, adminLogStats, adminResetGuestQuota,
+} from '../../services/aiApi.js';
+import { friendlyAiError } from '../../utils/aiHelpers.js';
 
-export default function AdminAi() {
-  const { refreshTick } = useDatabase();
-  const [models, setModels] = useState([]);
-  const [generations, setGenerations] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [feedback, setFeedback] = useState('');
+const ADMIN_ROLE = 1;
+const GUEST_ID_PATTERN = /^guest:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const FEATURES = [['', 'Tất cả chức năng'], ['chatbot', 'Chatbot'], ['mealPlanner', 'Thực đơn'], ['other', 'Khác']];
+const FEATURE_LABEL = { chatbot: 'Chatbot', mealPlanner: 'Thực đơn', other: 'Khác' };
+const LOG_STATUS = {
+  SUCCESS: ['text-bg-success', 'Thành công'], ERROR: ['text-bg-danger', 'Lỗi'],
+  RESOLVED_BY_ADMIN: ['text-bg-secondary', 'Đã xử lý'],
+};
 
-  const [showModal, setShowModal] = useState(false);
-  const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState({
-    key: '',
-    name: '',
-    modelName: '',
-    provider: 'Google Gemini',
-    version: '1.0.0',
-    status: 'ACTIVE',
-    enabled: true,
-    lastInterventionNote: '',
-  });
+const dateTime = (value) =>
+  value
+    ? new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'medium' }).format(new Date(value))
+    : '—';
+const percent = (value) => (value == null ? '—' : `${value.toLocaleString('vi-VN')}%`);
+const isoDay = (offset = 0) => {
+  const date = new Date(Date.now() + 7 * 3600 * 1000 - offset * 86400000);
+  return date.toISOString().slice(0, 10);
+};
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const [m, g] = await Promise.all([
-        adminApi.listAiModels(),
-        adminApi.listAiGenerations({ limit: 20 }),
-      ]);
-      setModels(m);
-      setGenerations(g.items);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
+function useLoader(load, deps) {
+  const [version, setVersion] = useState(0);
+  const key = `${JSON.stringify(deps)}#${version}`;
+  const [result, setResult] = useState({ key: null, data: null, error: '' });
   useEffect(() => {
-    loadAll();
-  }, [loadAll, refreshTick]);
-
-  const handleToggleEnable = async (model) => {
-    try {
-      const nextEnabled = !model.enabled;
-      await adminApi.updateAiModel(model.id, {
-        enabled: nextEnabled,
-        status: nextEnabled ? 'ACTIVE' : 'PAUSED',
-        lastInterventionNote: nextEnabled ? 'Admin bật lại mô hình' : 'Admin tạm dừng mô hình thủ công',
+    const controller = new AbortController();
+    load(controller.signal)
+      .then((data) => setResult({ key, data, error: '' }))
+      .catch((error) => {
+        if (!controller.signal.aborted) setResult({ key, data: null, error: friendlyAiError(error) });
       });
-      setFeedback(`Đã ${nextEnabled ? 'bật' : 'tạm dừng'} ${model.name}`);
-      await loadAll();
-    } catch (err) {
-      setError(err.message);
-    }
-  };
+    return () => controller.abort();
+    // `load` đổi theo `deps`, nên chỉ cần theo dõi `key`
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  const current = result.key === key;
+  return [
+    { loading: !current, data: result.data, error: current ? result.error : '' },
+    () => setVersion((value) => value + 1),
+  ];
+}
 
-  const openCreate = () => {
-    setEditing(null);
-    setForm({
-      key: '',
-      name: '',
-      modelName: '',
-      provider: 'Google Gemini',
-      version: '1.0.0',
-      status: 'ACTIVE',
-      enabled: true,
-      lastInterventionNote: '',
-    });
-    setShowModal(true);
-  };
-
-  const openEdit = (m) => {
-    setEditing(m);
-    setForm({
-      key: m.key,
-      name: m.name,
-      modelName: m.modelName,
-      provider: m.provider,
-      version: m.version,
-      status: m.status,
-      enabled: m.enabled,
-      lastInterventionNote: m.lastInterventionNote || '',
-    });
-    setShowModal(true);
-  };
-
-  const handleSave = async (e) => {
-    e.preventDefault();
-    setError('');
-    try {
-      if (editing) {
-        await adminApi.updateAiModel(editing.id, {
-          name: form.name,
-          modelName: form.modelName,
-          provider: form.provider,
-          version: form.version,
-          status: form.status,
-          enabled: form.enabled,
-          lastInterventionNote: form.lastInterventionNote || null,
-        });
-        setFeedback(`Đã cập nhật cấu hình ${form.name}`);
-      } else {
-        await adminApi.createAiModel(form);
-        setFeedback(`Đã đăng ký mô hình AI mới: ${form.name}`);
-      }
-      setShowModal(false);
-      await loadAll();
-    } catch (err) {
-      setError(err.message);
-    }
-  };
-
-  const handleDeleteModel = async (m) => {
-    if (!window.confirm(`Xóa cấu hình mô hình "${m.name}"?`)) return;
-    try {
-      await adminApi.deleteAiModel(m.id);
-      setFeedback(`Đã xóa mô hình ${m.name}`);
-      await loadAll();
-    } catch (err) {
-      setError(err.message);
-    }
-  };
-
-  const handleDeleteGeneration = async (id) => {
-    try {
-      await adminApi.deleteAiGeneration(id);
-      setFeedback(`Đã xóa lịch sử generation ${id}`);
-      await loadAll();
-    } catch (err) {
-      setError(err.message);
-    }
-  };
-
+function Range({ range, onChange }) {
+  const set = (name) => (event) => onChange({ ...range, [name]: event.target.value });
   return (
-    <div>
-      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <div>
-          <h5 className="fw-bold mb-0">Quản trị Cấu hình AI & Can thiệp thủ công</h5>
-          <div className="text-muted small">
-            Bật/tắt, cấu hình các mô hình AI (Chatbot, Recommendation, Moderation, Meal Planner, Vision) và quản lý lịch sử sinh nội dung.
-          </div>
-        </div>
-        <Button variant="success" size="sm" onClick={openCreate}>
-          <i className="bi bi-plus-circle me-1" /> Đăng ký AI Model
-        </Button>
+    <div className="cx-admin-filters">
+      <label>Từ ngày<input type="date" value={range.dateFrom} max={range.dateTo || undefined} onChange={set('dateFrom')} /></label>
+      <label>Đến ngày<input type="date" value={range.dateTo} min={range.dateFrom || undefined} onChange={set('dateTo')} /></label>
+      <button type="button" onClick={() => onChange({ dateFrom: isoDay(6), dateTo: isoDay() })}>7 ngày</button>
+      <button type="button" onClick={() => onChange({ dateFrom: isoDay(29), dateTo: isoDay() })}>30 ngày</button>
+      <button type="button" onClick={() => onChange({ dateFrom: '', dateTo: '' })}>Tất cả</button>
+    </div>
+  );
+}
+
+function LogsTab() {
+  const [range, setRange] = useState({ dateFrom: '', dateTo: '' });
+  const [filters, setFilters] = useState({ status: '', feature: '', search: '' });
+  const [query, setQuery] = useState('');
+  const [page, setPage] = useState(1);
+  useEffect(() => {
+    const timer = setTimeout(() => { setFilters((previous) => ({ ...previous, search: query.trim() })); setPage(1); }, 350);
+    return () => clearTimeout(timer);
+  }, [query]);
+  const [{ loading, data, error }, reload] = useLoader(
+    (signal) => adminListLogs({ ...range, ...filters, page, limit: 20 }, signal),
+    [range, filters, page]
+  );
+  const pick = (name) => (event) => { setFilters((previous) => ({ ...previous, [name]: event.target.value })); setPage(1); };
+  return (
+    <section aria-label="Nhật ký AI">
+      <Range range={range} onChange={(value) => { setRange(value); setPage(1); }} />
+      <div className="cx-admin-filters">
+        <select value={filters.status} onChange={pick('status')} aria-label="Trạng thái"><option value="">Mọi trạng thái</option>{Object.entries(LOG_STATUS).map(([status, [, label]]) => <option key={status} value={status}>{label}</option>)}</select>
+        <select value={filters.feature} onChange={pick('feature')} aria-label="Chức năng">{FEATURES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm trong hành động hoặc nội dung lỗi" aria-label="Tìm kiếm" />
+        <button type="button" onClick={reload}>Làm mới</button>
       </div>
-
-      {feedback && (
-        <Alert variant="success" dismissible onClose={() => setFeedback('')} className="py-2 small">
-          {feedback}
-        </Alert>
-      )}
-      {error && (
-        <Alert variant="danger" dismissible onClose={() => setError('')} className="py-2 small">
-          {error}
-        </Alert>
-      )}
-
-      {loading ? (
-        <div className="text-center py-4">
-          <Spinner animation="border" variant="success" size="sm" />
-        </div>
-      ) : (
+      {error && <p className="alert alert-danger" role="alert">{error}</p>}
+      {loading && !data && <p role="status">Đang tải nhật ký…</p>}
+      {data && (
         <>
-          <div className="table-responsive mb-4">
-            <Table hover className="admin-table">
-              <thead>
-                <tr>
-                  <th>Mô hình</th>
-                  <th>Provider / Version</th>
-                  <th>Độ chính xác</th>
-                  <th>Trạng thái</th>
-                  <th>Ghi chú can thiệp</th>
-                  <th className="text-end">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody>
-                {models.map((m) => (
-                  <tr key={m.id}>
-                    <td>
-                      <div className="fw-semibold">{m.name}</div>
-                      <div className="text-muted small">
-                        <code>{m.modelName}</code> ({m.key})
-                      </div>
-                    </td>
-                    <td className="small">
-                      <div>{m.provider}</div>
-                      <div className="text-muted">v{m.version}</div>
-                    </td>
-                    <td>
-                      <Badge bg="success">{m.accuracy}%</Badge>
-                    </td>
-                    <td>
-                      <Badge bg={m.enabled && m.status === 'ACTIVE' ? 'success' : m.status === 'MAINTENANCE' ? 'warning' : 'secondary'}>
-                        {m.status}
-                      </Badge>
-                    </td>
-                    <td className="small text-muted">{m.lastInterventionNote || '—'}</td>
-                    <td className="text-end">
-                      <div className="d-inline-flex gap-1">
-                        <Button
-                          size="sm"
-                          variant={m.enabled ? 'outline-warning' : 'outline-success'}
-                          onClick={() => handleToggleEnable(m)}
-                          title={m.enabled ? 'Tạm dừng' : 'Bật lại'}
-                        >
-                          <i className={`bi ${m.enabled ? 'bi-pause-fill' : 'bi-play-fill'}`} />
-                        </Button>
-                        <Button size="sm" variant="outline-primary" onClick={() => openEdit(m)} title="Cấu hình">
-                          <i className="bi bi-sliders" />
-                        </Button>
-                        <Button size="sm" variant="outline-danger" onClick={() => handleDeleteModel(m)} title="Xóa">
-                          <i className="bi bi-trash" />
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          </div>
-
-          <h6 className="fw-bold small text-uppercase text-muted mb-2">
-            Lịch sử AI Generations gần đây ({generations.length})
-          </h6>
+          <p className="cx-admin-count" role="status">{data.total.toLocaleString('vi-VN')} bản ghi · trang {data.page}/{Math.max(data.totalPages, 1)}</p>
           <div className="table-responsive">
-            <Table hover size="sm" className="admin-table">
-              <thead>
-                <tr>
-                  <th>ID</th>
-                  <th>Loại</th>
-                  <th>Người dùng</th>
-                  <th>Model</th>
-                  <th>Trạng thái</th>
-                  <th className="text-end">Xóa</th>
-                </tr>
-              </thead>
+            <table className="table table-sm cx-admin-table">
+              <thead><tr><th>Thời gian</th><th>Hành động</th><th>Model</th><th>Trạng thái</th><th>Chi tiết lỗi</th></tr></thead>
               <tbody>
-                {generations.map((g) => (
-                  <tr key={g.id}>
-                    <td><code>{g.id}</code></td>
-                    <td><Badge bg="info">{g.type}</Badge></td>
-                    <td>{g.user?.full_name || `#${g.userId}`}</td>
-                    <td className="small">{g.modelName}</td>
-                    <td>
-                      <Badge bg={g.status === 'COMPLETED' ? 'success' : g.status === 'FAILED' ? 'danger' : 'warning'}>
-                        {g.status}
-                      </Badge>
-                    </td>
-                    <td className="text-end">
-                      <Button size="sm" variant="outline-danger" onClick={() => handleDeleteGeneration(g.id)}>
-                        <i className="bi bi-trash" />
-                      </Button>
-                    </td>
+                {data.items.map((item) => (
+                  <tr key={item.logId} className={item.action?.startsWith('ADMIN_') ? 'is-admin' : ''}>
+                    <td>{dateTime(item.createdAt)}</td>
+                    <td>{item.action}</td>
+                    <td>{item.modelName}</td>
+                    <td><span className={`badge ${LOG_STATUS[item.status]?.[0] || 'text-bg-secondary'}`}>{LOG_STATUS[item.status]?.[1] || item.status}</span></td>
+                    <td className="cx-admin-error">{item.errorFeedback || ''}</td>
                   </tr>
                 ))}
+                {!data.items.length && <tr><td colSpan={5} className="text-center text-secondary">Không có bản ghi phù hợp.</td></tr>}
               </tbody>
-            </Table>
+            </table>
+          </div>
+          <div className="cx-admin-pager">
+            <button type="button" disabled={page <= 1 || loading} onClick={() => setPage(page - 1)}>‹ Trước</button>
+            <button type="button" disabled={page >= data.totalPages || loading} onClick={() => setPage(page + 1)}>Sau ›</button>
           </div>
         </>
       )}
+    </section>
+  );
+}
 
-      <Modal show={showModal} onHide={() => setShowModal(false)} centered>
-        <Form onSubmit={handleSave}>
-          <Modal.Header closeButton>
-            <Modal.Title className="fs-6 fw-bold">
-              {editing ? `Cấu hình ${editing.name}` : 'Đăng ký AI Model mới'}
-            </Modal.Title>
-          </Modal.Header>
-          <Modal.Body className="d-flex flex-column gap-3">
-            {!editing && (
-              <Form.Group>
-                <Form.Label className="small fw-semibold">Key (duy nhất)</Form.Label>
-                <Form.Control
-                  required
-                  placeholder="vd: video_summarizer"
-                  value={form.key}
-                  onChange={(e) => setForm({ ...form, key: e.target.value })}
-                />
-              </Form.Group>
-            )}
-            <Form.Group>
-              <Form.Label className="small fw-semibold">Tên hiển thị</Form.Label>
-              <Form.Control required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            </Form.Group>
-            <Row className="g-2">
-              <Col>
-                <Form.Label className="small fw-semibold">Model Name</Form.Label>
-                <Form.Control
-                  required
-                  value={form.modelName}
-                  onChange={(e) => setForm({ ...form, modelName: e.target.value })}
-                />
-              </Col>
-              <Col>
-                <Form.Label className="small fw-semibold">Version</Form.Label>
-                <Form.Control
-                  required
-                  value={form.version}
-                  onChange={(e) => setForm({ ...form, version: e.target.value })}
-                />
-              </Col>
-            </Row>
-            <Row className="g-2 align-items-center">
-              <Col>
-                <Form.Label className="small fw-semibold">Trạng thái</Form.Label>
-                <Form.Select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
-                  <option value="ACTIVE">ACTIVE</option>
-                  <option value="PAUSED">PAUSED</option>
-                  <option value="MAINTENANCE">MAINTENANCE</option>
-                </Form.Select>
-              </Col>
-              <Col className="pt-3">
-                <Form.Check
-                  type="switch"
-                  label="Kích hoạt (Enabled)"
-                  checked={form.enabled}
-                  onChange={(e) => setForm({ ...form, enabled: e.target.checked })}
-                />
-              </Col>
-            </Row>
-            <Form.Group>
-              <Form.Label className="small fw-semibold">Ghi chú can thiệp thủ công</Form.Label>
-              <Form.Control
-                as="textarea"
-                rows={2}
-                value={form.lastInterventionNote}
-                onChange={(e) => setForm({ ...form, lastInterventionNote: e.target.value })}
-              />
-            </Form.Group>
-          </Modal.Body>
-          <Modal.Footer>
-            <Button variant="secondary" size="sm" onClick={() => setShowModal(false)}>Hủy</Button>
-            <Button type="submit" variant="success" size="sm">Lưu cấu hình</Button>
-          </Modal.Footer>
-        </Form>
-      </Modal>
+function CountsTable({ title, rows, label }) {
+  return (
+    <div>
+      <h3>{title}</h3>
+      <table className="table table-sm cx-admin-table">
+        <thead><tr><th>{label}</th><th>Tổng</th><th>Lỗi</th><th>Thành công</th></tr></thead>
+        <tbody>{rows.map((row) => <tr key={row.key}><td>{row.name}</td><td>{row.total}</td><td>{row.error}</td><td>{percent(row.successRate)}</td></tr>)}
+          {!rows.length && <tr><td colSpan={4} className="text-center text-secondary">Chưa có dữ liệu.</td></tr>}</tbody>
+      </table>
     </div>
+  );
+}
+
+function StatsTab() {
+  const [range, setRange] = useState({ dateFrom: isoDay(29), dateTo: isoDay() });
+  const [{ loading, data, error }] = useLoader((signal) => adminLogStats(range, signal), [range]);
+  const maxDay = Math.max(1, ...(data?.byDay || []).map((day) => day.total));
+  return (
+    <section aria-label="Thống kê AI">
+      <Range range={range} onChange={setRange} />
+      {error && <p className="alert alert-danger" role="alert">{error}</p>}
+      {loading && !data && <p role="status">Đang tải thống kê…</p>}
+      {data && (
+        <>
+          <div className="cx-admin-kpis">
+            <div><small>Tổng yêu cầu</small><strong>{data.total.toLocaleString('vi-VN')}</strong></div>
+            <div><small>Thành công</small><strong className="text-success">{data.success.toLocaleString('vi-VN')}</strong></div>
+            <div><small>Lỗi</small><strong className="text-danger">{data.error.toLocaleString('vi-VN')}</strong></div>
+            <div><small>Tỷ lệ thành công</small><strong>{percent(data.successRate)}</strong></div>
+          </div>
+          <h3>Theo ngày</h3>
+          {data.byDay.length ? (
+            <ol className="cx-admin-bars" aria-label="Số yêu cầu theo ngày">
+              {data.byDay.map((day) => (
+                <li key={day.date} title={`${day.date}: ${day.success} thành công, ${day.error} lỗi`}>
+                  <span className="cx-admin-bar-day">{day.date.slice(5)}</span>
+                  <span className="cx-admin-bar-track">
+                    <span className="is-ok" style={{ width: `${(day.success / maxDay) * 100}%` }} />
+                    <span className="is-error" style={{ width: `${(day.error / maxDay) * 100}%` }} />
+                  </span>
+                  <span className="cx-admin-bar-total">{day.total}</span>
+                </li>
+              ))}
+            </ol>
+          ) : <p className="text-secondary">Chưa có dữ liệu trong khoảng này.</p>}
+          <div className="cx-admin-split">
+            <CountsTable title="Theo chức năng" label="Chức năng" rows={data.byFeature.map((row) => ({ ...row, key: row.feature, name: FEATURE_LABEL[row.feature] || row.feature }))} />
+            <CountsTable title="Theo model" label="Model" rows={data.byModel.map((row) => ({ ...row, key: row.modelName, name: row.modelName }))} />
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function InterventionTab() {
+  const [guestId, setGuestId] = useState('');
+  const [quota, setQuota] = useState(null);
+  const [notice, setNotice] = useState({ text: '', error: false });
+  const [busy, setBusy] = useState(false);
+  const run = useCallback(async (action, success) => {
+    setBusy(true);
+    setNotice({ text: '', error: false });
+    try {
+      const result = await action();
+      setNotice({ text: success(result), error: false });
+      return result;
+    } catch (error) {
+      setNotice({ text: friendlyAiError(error), error: true });
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  const id = guestId.trim();
+  const validId = GUEST_ID_PATTERN.test(id);
+  const inspectedId = quota?.guestId === id ? quota.guestId : '';
+  return (
+    <section aria-label="Can thiệp thủ công" className="cx-admin-intervene">
+      <div>
+        <h3>Hạn mức của khách</h3>
+        <p>Sao chép guestId từ phản hồi /ai/chat/usage trong phiên của khách cần hỗ trợ. Mã có dạng guest:&lt;UUID&gt;, được cấp từ cookie có chữ ký.</p>
+        <div className="cx-admin-filters">
+          <input value={guestId} disabled={busy} onChange={(event) => { setGuestId(event.target.value); setQuota(null); }} maxLength={100} placeholder="guest:<UUID>" aria-label="Mã khách" />
+          <button type="button" disabled={!validId || busy} onClick={async () => { const result = await run(() => adminGetGuestQuota(id), () => ''); if (result) setQuota(result); }}>Xem hạn mức</button>
+          <button type="button" className="is-danger" disabled={!validId || !inspectedId || busy} onClick={async () => {
+            if (!window.confirm(`Đặt lại hạn mức hôm nay của "${id}" về 0?`)) return;
+            const result = await run(() => adminResetGuestQuota(inspectedId), (value) => `Đã đặt lại hạn mức (trước đó đã dùng ${value.usedBefore} lượt).`);
+            if (result) setQuota(result);
+          }}>Đặt lại hạn mức</button>
+        </div>
+        {quota && <p className="cx-admin-quota">Khách <strong>{quota.guestId}</strong>: đã dùng {quota.used}/{quota.dailyLimit} lượt, còn {quota.remaining}. Reset lúc {dateTime(quota.resetsAt)}.</p>}
+      </div>
+      <div>
+        <h3>Bộ nhớ đệm chatbot</h3>
+        <p>Xoá các câu trả lời đã lưu, nên làm sau khi đổi prompt hoặc model.</p>
+        <button type="button" className="is-danger" disabled={busy} onClick={async () => {
+          if (!window.confirm('Xoá toàn bộ bộ nhớ đệm câu trả lời của chatbot?')) return;
+          await run(adminClearChatCache, (value) => `Đã xoá ${value.cleared} câu trả lời đã lưu.`);
+        }}>Xoá bộ nhớ đệm</button>
+      </div>
+      {notice.text && <p className={`alert ${notice.error ? 'alert-danger' : 'alert-success'}`} role={notice.error ? 'alert' : 'status'}>{notice.text}</p>}
+      <p className="text-secondary small">Mọi can thiệp được ghi vào nhật ký AI với tên tài khoản Admin.</p>
+    </section>
+  );
+}
+
+const TABS = [['logs', 'Nhật ký AI', LogsTab], ['stats', 'Thống kê', StatsTab], ['intervene', 'Can thiệp thủ công', InterventionTab]];
+
+export default function AdminAi() {
+  const { user } = useDatabase();
+  const [tab, setTab] = useState('logs');
+  if (!user) return <main className="cx-admin-page"><div className="cx-admin-shell text-center"><h1>Quản trị AI</h1><p>Đăng nhập bằng tài khoản quản trị để tiếp tục.</p><Link className="btn btn-success" to="/dang-nhap">Đăng nhập</Link></div></main>;
+  if (user.role !== ADMIN_ROLE) return <main className="cx-admin-page"><div className="cx-admin-shell text-center"><h1>Quản trị AI</h1><p role="alert">Tài khoản của bạn không có quyền truy cập trang này.</p></div></main>;
+  const Active = TABS.find(([key]) => key === tab)[2];
+  return (
+    <section className="cx-admin-shell border-0 rounded-0 p-0 m-0 mw-100" aria-label="Quản trị AI">
+        <header><h1><i className="bi bi-speedometer2" aria-hidden="true" /> Quản trị AI</h1><p>Theo dõi nhật ký, tỷ lệ thành công và can thiệp khi cần.</p></header>
+        <div className="cx-admin-tabs" role="tablist">
+          {TABS.map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'is-active' : ''} onClick={() => setTab(key)}>{label}</button>)}
+        </div>
+        <Active />
+    </section>
   );
 }

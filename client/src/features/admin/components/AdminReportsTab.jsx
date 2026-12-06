@@ -1,85 +1,61 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Alert, Badge, Button, Col, Form, Modal, Row, Spinner, Table } from 'react-bootstrap';
-import { useDatabase } from '../../../hooks/useDatabase.js';
-import { adminApi } from '../../../services/adminApi.js';
+// client/src/features/admin/components/AdminReportsTab.jsx
+import { useEffect, useState, useCallback } from 'react';
+import { Table, Button, Form, Row, Col, Spinner, Alert } from 'react-bootstrap';
+import { adminService } from '../../../services/adminService.js';
+import AdminPagination from './AdminPagination.jsx';
+import { useAdminPagination } from '../hooks/useAdminPagination.js';
+import { emitSyncEvent, subscribeSyncEvent } from '../../../utils/syncEvents.js';
 
 export default function AdminReportsTab() {
-  const { refreshTick } = useDatabase();
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [feedback, setFeedback] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [actionMsg, setActionMsg] = useState('');
 
-  const [resolving, setResolving] = useState(null);
-  const [resolveForm, setResolveForm] = useState({
-    status: 'RESOLVED',
-    resolution_note: '',
-    actionOnTarget: 'HIDE_CONTENT',
-  });
+  const fetchPage = useCallback((pagination) => adminService.getReports({ status: statusFilter, ...pagination }), [statusFilter]);
+  const pagination = useAdminPagination({ fetchPage, filterKey: JSON.stringify([statusFilter]), limit: 50, errorMessage: 'Không thể tải danh sách báo cáo vi phạm' });
+  const { data: reports, loading, error, setError, refresh: fetchReports } = pagination;
 
-  const [showCreate, setShowCreate] = useState(false);
-  const [createForm, setCreateForm] = useState({
-    reporter_id: 2,
-    post_id: 1,
-    comment_id: '',
-    reason: 'Nội dung quảng cáo không đúng chủ đề ăn chay.',
-  });
-
-  const loadReports = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const data = await adminApi.listReports({ status: statusFilter, limit: 50 });
-      setItems(data.items);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }, [statusFilter]);
-
+  // Tự động cập nhật danh sách báo cáo khi có thay đổi liên quan
   useEffect(() => {
-    loadReports();
-  }, [loadReports, refreshTick]);
+    const unsubscribe = subscribeSyncEvent(['REPORT_CHANGED', 'POST_CHANGED', 'COMMENT_CHANGED'], () => {
+      fetchReports();
+    });
+    return unsubscribe;
+  }, [fetchReports]);
 
-  const handleResolveSubmit = async (e) => {
-    e.preventDefault();
-    setError('');
+  const handleResolve = async (reportId, resolutionAction, isCommentReport) => {
     try {
-      await adminApi.updateReport(resolving.report_id, resolveForm);
-      setFeedback(`Đã xử lý báo cáo #${resolving.report_id} (${resolveForm.status})`);
-      setResolving(null);
-      await loadReports();
-    } catch (err) {
-      setError(err.message);
-    }
-  };
-
-  const handleCreateSubmit = async (e) => {
-    e.preventDefault();
-    setError('');
-    try {
-      await adminApi.createReport({
-        reporter_id: Number(createForm.reporter_id),
-        post_id: createForm.post_id ? Number(createForm.post_id) : null,
-        comment_id: createForm.comment_id ? Number(createForm.comment_id) : null,
-        reason: createForm.reason,
+      await adminService.updateReportStatus(reportId, {
+        status: 'RESOLVED',
+        resolutionAction,
       });
-      setFeedback('Đã tạo báo cáo vi phạm mẫu');
-      setShowCreate(false);
-      await loadReports();
+      const actionText =
+        resolutionAction === 'HIDE_CONTENT'
+          ? isCommentReport
+            ? 'Đã ẩn bình luận bị báo cáo thành công (Bài viết gốc vẫn được giữ nguyên)'
+            : 'Đã ẩn bài viết bị báo cáo thành công'
+          : 'Đã giải quyết báo cáo thành công';
+      setActionMsg(actionText);
+      emitSyncEvent('REPORT_CHANGED', { reportId });
+      if (resolutionAction === 'HIDE_CONTENT') {
+        if (isCommentReport) {
+          emitSyncEvent('COMMENT_CHANGED');
+        } else {
+          emitSyncEvent('POST_CHANGED');
+          emitSyncEvent('COMMENT_CHANGED');
+        }
+      }
+      fetchReports();
     } catch (err) {
       setError(err.message);
     }
   };
 
-  const handleDelete = async (r) => {
-    if (!window.confirm(`Xóa báo cáo #${r.report_id}?`)) return;
+  const handleDismiss = async (reportId) => {
     try {
-      await adminApi.deleteReport(r.report_id);
-      setFeedback(`Đã xóa báo cáo #${r.report_id}`);
-      await loadReports();
+      await adminService.updateReportStatus(reportId, { status: 'DISMISSED' });
+      setActionMsg('Đã bỏ qua báo cáo');
+      emitSyncEvent('REPORT_CHANGED', { reportId });
+      fetchReports();
     } catch (err) {
       setError(err.message);
     }
@@ -87,224 +63,153 @@ export default function AdminReportsTab() {
 
   return (
     <div>
-      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+      <div className="d-flex justify-content-between align-items-center mb-3">
         <div>
-          <h5 className="fw-bold mb-0">Báo cáo vi phạm từ cộng đồng</h5>
-          <div className="text-muted small">
-            Xử lý tố cáo bài viết/bình luận và áp dụng hành động trực tiếp (ẩn nội dung, xóa hoặc khóa tác giả).
-          </div>
+          <h4 className="fw-bold mb-1 text-dark">Quản Lý Báo Cáo Vi Phạm</h4>
+          <p className="text-muted small mb-0">Tiếp nhận báo cáo vi phạm bài viết hoặc bình luận, xem xét và xử lý bảo vệ cộng đồng</p>
         </div>
-        <Button variant="success" size="sm" onClick={() => setShowCreate(true)}>
-          <i className="bi bi-flag me-1" /> Tạo báo cáo (test)
+        <Button variant="outline-success" size="sm" className="rounded-3" onClick={fetchReports}>
+          <i className="bi bi-arrow-clockwise me-1" /> Làm mới
         </Button>
       </div>
 
-      {feedback && (
-        <Alert variant="success" dismissible onClose={() => setFeedback('')} className="py-2 small">
-          {feedback}
-        </Alert>
-      )}
-      {error && (
-        <Alert variant="danger" dismissible onClose={() => setError('')} className="py-2 small">
-          {error}
+      {actionMsg && (
+        <Alert variant="success" dismissible onClose={() => setActionMsg('')} className="py-2 small rounded-3 d-flex align-items-center">
+          <i className="bi bi-check-circle-fill me-2 flex-shrink-0" />
+          <span>{actionMsg}</span>
         </Alert>
       )}
 
-      <Row className="g-2 mb-3">
-        <Col xs={12} md={4}>
-          <Form.Select size="sm" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-            <option value="">Tất cả trạng thái</option>
-            <option value="PENDING">PENDING</option>
-            <option value="REVIEWING">REVIEWING</option>
-            <option value="RESOLVED">RESOLVED</option>
-            <option value="DISMISSED">DISMISSED</option>
-          </Form.Select>
-        </Col>
-      </Row>
+      {/* Lọc trạng thái */}
+      <div className="admin-card mb-3 p-3">
+        <Row className="g-2 align-items-center">
+          <Col xs={12} sm={4}>
+            <Form.Select aria-label="Trạng thái" size="sm" className="rounded-3" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+              <option value="">Tất cả trạng thái</option>
+              <option value="PENDING">Chờ xử lý</option>
+              <option value="RESOLVED">Đã giải quyết</option>
+              <option value="DISMISSED">Đã bỏ qua</option>
+            </Form.Select>
+          </Col>
+        </Row>
+      </div>
 
+      {/* Danh sách báo cáo */}
       {loading ? (
-        <div className="text-center py-4">
-          <Spinner animation="border" variant="success" size="sm" />
+        <div className="text-center py-5">
+          <Spinner animation="border" variant="success" />
+          <p className="mt-2 text-muted small">Đang nạp danh sách báo cáo...</p>
+        </div>
+      ) : error ? (
+        <Alert variant="danger" className="d-flex justify-content-between align-items-center rounded-3">
+          <span><i className="bi bi-exclamation-triangle me-2" />{error}</span>
+          <Button variant="outline-danger" size="sm" onClick={fetchReports}>Thử lại</Button>
+        </Alert>
+      ) : reports.length === 0 ? (
+        <div className="text-center py-5 border rounded-4 bg-light">
+          <i className="bi bi-check2-circle text-success display-4" />
+          <p className="mt-2 text-muted">Không có báo cáo vi phạm nào trong danh mục này</p>
         </div>
       ) : (
-        <div className="table-responsive">
-          <Table hover className="admin-table">
+        <div className="admin-card overflow-hidden">
+          <Table responsive hover className="mb-0 align-middle admin-table">
             <thead>
               <tr>
-                <th>ID</th>
-                <th>Người báo cáo</th>
-                <th>Đối tượng & Lý do</th>
-                <th>Trạng thái</th>
-                <th className="text-end">Thao tác</th>
+                <th style={{ width: '60px' }}>Mã</th>
+                <th style={{ minWidth: '160px' }}>Người báo cáo</th>
+                <th style={{ minWidth: '220px' }}>Nội dung bị báo cáo</th>
+                <th style={{ minWidth: '160px' }}>Lý do báo cáo</th>
+                <th style={{ width: '120px' }}>Trạng thái</th>
+                <th className="text-end text-nowrap" style={{ width: '190px' }}>Thao tác</th>
               </tr>
             </thead>
             <tbody>
-              {items.map((r) => (
-                <tr key={r.report_id}>
-                  <td>#{r.report_id}</td>
-                  <td className="fw-medium">{r.reporter?.full_name || `#${r.reporter_id}`}</td>
-                  <td>
-                    <div className="mb-1">
-                      <Badge bg="dark" className="me-1">{r.targetType}</Badge>
-                      <span className="small fw-semibold">
-                        {r.post ? `Post #${r.post.post_id}: ${r.post.title}` : `Comment #${r.comment?.comment_id}: ${r.comment?.content}`}
+              {reports.map((rep) => {
+                const isCommentReport = Boolean(rep.comment_id || rep.comment);
+                const postTitle = rep.post?.blog?.title || rep.post?.video?.title || (rep.post_id ? `Bài #${rep.post_id}` : '');
+                const commentText = rep.comment?.content || (rep.comment_id ? `Bình luận #${rep.comment_id}` : '');
+
+                return (
+                  <tr key={rep.report_id}>
+                    <td className="text-muted fw-semibold">#{rep.report_id}</td>
+                    <td>
+                      <div className="fw-semibold small text-dark">{rep.reporter?.full_name}</div>
+                      <div className="text-muted" style={{ fontSize: '0.75rem' }}>{rep.reporter?.email}</div>
+                    </td>
+                    <td>
+                      {isCommentReport ? (
+                        <div>
+                          <span className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle me-1">
+                            Bình luận
+                          </span>
+                          <span className="small fw-semibold text-dark text-truncate d-inline-block align-middle" style={{ maxWidth: 220 }} title={commentText}>
+                            "{commentText}"
+                          </span>
+                          {postTitle && (
+                            <div className="text-muted mt-1" style={{ fontSize: '0.75rem' }}>
+                              Thuộc bài viết: <span className="text-secondary">{postTitle}</span>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div>
+                          <span className="badge bg-info-subtle text-info-emphasis border border-info-subtle me-1">
+                            Bài viết
+                          </span>
+                          <span className="small fw-semibold text-dark text-truncate d-inline-block align-middle" style={{ maxWidth: 220 }} title={postTitle}>
+                            {postTitle || 'Bài viết'}
+                          </span>
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      <div className="small text-danger fw-medium text-wrap" style={{ maxWidth: 220 }}>
+                        {rep.reason}
+                      </div>
+                    </td>
+                    <td>
+                      <span className={`cx-badge ${
+                        rep.status === 'PENDING' ? 'cx-badge-locked' :
+                        rep.status === 'RESOLVED' ? 'cx-badge-active' : 'cx-badge-neutral'
+                      }`}>
+                        {rep.status === 'PENDING' ? 'Chờ xử lý' : rep.status === 'RESOLVED' ? 'Đã giải quyết' : 'Đã bỏ qua'}
                       </span>
-                    </div>
-                    <div className="small text-danger">Lý do: {r.reason}</div>
-                    {r.resolution_note && (
-                      <div className="small text-muted fst-italic">Ghi chú xử lý: {r.resolution_note}</div>
-                    )}
-                  </td>
-                  <td>
-                    <Badge
-                      bg={
-                        r.status === 'PENDING'
-                          ? 'warning'
-                          : r.status === 'REVIEWING'
-                            ? 'info'
-                            : r.status === 'RESOLVED'
-                              ? 'success'
-                              : 'secondary'
-                      }
-                      text={r.status === 'PENDING' ? 'dark' : undefined}
-                    >
-                      {r.status}
-                    </Badge>
-                  </td>
-                  <td className="text-end">
-                    <div className="d-inline-flex gap-1">
-                      <Button
-                        size="sm"
-                        variant="outline-success"
-                        onClick={() => {
-                          setResolving(r);
-                          setResolveForm({
-                            status: 'RESOLVED',
-                            resolution_note: r.resolution_note || '',
-                            actionOnTarget: 'HIDE_CONTENT',
-                          });
-                        }}
-                      >
-                        <i className="bi bi-check2-circle me-1" /> Xử lý
-                      </Button>
-                      <Button size="sm" variant="outline-danger" onClick={() => handleDelete(r)}>
-                        <i className="bi bi-trash" />
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {items.length === 0 && (
-                <tr>
-                  <td colSpan={5} className="text-center text-muted py-4">
-                    Không có báo cáo vi phạm nào.
-                  </td>
-                </tr>
-              )}
+                    </td>
+                    <td className="text-end text-nowrap">
+                      {rep.status === 'PENDING' ? (
+                        <div className="d-flex align-items-center justify-content-end gap-2">
+                          <Button
+                            variant="outline-danger"
+                            size="sm"
+                            className="rounded-3 d-inline-flex align-items-center"
+                            onClick={() => handleResolve(rep.report_id, 'HIDE_CONTENT', isCommentReport)}
+                            title={isCommentReport ? 'Ẩn bình luận này (Giữ nguyên bài viết)' : 'Ẩn bài viết này'}
+                          >
+                            <i className="bi bi-eye-slash me-1" />
+                            {isCommentReport ? 'Ẩn bình luận' : 'Ẩn bài viết'}
+                          </Button>
+                          <Button
+                            variant="outline-secondary"
+                            size="sm"
+                            className="rounded-3 d-inline-flex align-items-center"
+                            onClick={() => handleDismiss(rep.report_id)}
+                            title="Bỏ qua báo cáo này"
+                          >
+                            Bỏ qua
+                          </Button>
+                        </div>
+                      ) : (
+                        <span className="text-muted small">Đã hoàn tất</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </Table>
         </div>
       )}
-
-      <Modal show={Boolean(resolving)} onHide={() => setResolving(null)} centered>
-        <Form onSubmit={handleResolveSubmit}>
-          <Modal.Header closeButton>
-            <Modal.Title className="fs-6 fw-bold">Xử lý báo cáo #{resolving?.report_id}</Modal.Title>
-          </Modal.Header>
-          <Modal.Body className="d-flex flex-column gap-3">
-            <div className="p-2 rounded bg-light small">
-              <strong>Lý do tố cáo:</strong> {resolving?.reason}
-            </div>
-            <Form.Group>
-              <Form.Label className="small fw-semibold">Trạng thái báo cáo</Form.Label>
-              <Form.Select
-                value={resolveForm.status}
-                onChange={(e) => setResolveForm({ ...resolveForm, status: e.target.value })}
-              >
-                <option value="REVIEWING">REVIEWING</option>
-                <option value="RESOLVED">RESOLVED</option>
-                <option value="DISMISSED">DISMISSED (Bỏ qua)</option>
-              </Form.Select>
-            </Form.Group>
-            <Form.Group>
-              <Form.Label className="small fw-semibold">Hành động lên nội dung / tác giả</Form.Label>
-              <Form.Select
-                value={resolveForm.actionOnTarget}
-                onChange={(e) => setResolveForm({ ...resolveForm, actionOnTarget: e.target.value })}
-              >
-                <option value="NONE">Không tác động thêm</option>
-                <option value="HIDE_CONTENT">Ẩn bài viết / bình luận</option>
-                <option value="DELETE_CONTENT">Xóa mềm bài viết / bình luận</option>
-                <option value="SUSPEND_AUTHOR">Tạm khóa tài khoản tác giả</option>
-              </Form.Select>
-            </Form.Group>
-            <Form.Group>
-              <Form.Label className="small fw-semibold">Ghi chú xử lý</Form.Label>
-              <Form.Control
-                as="textarea"
-                rows={2}
-                value={resolveForm.resolution_note}
-                onChange={(e) => setResolveForm({ ...resolveForm, resolution_note: e.target.value })}
-              />
-            </Form.Group>
-          </Modal.Body>
-          <Modal.Footer>
-            <Button variant="secondary" size="sm" onClick={() => setResolving(null)}>Hủy</Button>
-            <Button type="submit" variant="success" size="sm">Lưu kết quả</Button>
-          </Modal.Footer>
-        </Form>
-      </Modal>
-
-      <Modal show={showCreate} onHide={() => setShowCreate(false)} centered>
-        <Form onSubmit={handleCreateSubmit}>
-          <Modal.Header closeButton>
-            <Modal.Title className="fs-6 fw-bold">Tạo báo cáo vi phạm (test)</Modal.Title>
-          </Modal.Header>
-          <Modal.Body className="d-flex flex-column gap-3">
-            <Row className="g-2">
-              <Col>
-                <Form.Label className="small fw-semibold">Reporter User ID</Form.Label>
-                <Form.Control
-                  type="number"
-                  min={1}
-                  value={createForm.reporter_id}
-                  onChange={(e) => setCreateForm({ ...createForm, reporter_id: e.target.value })}
-                />
-              </Col>
-              <Col>
-                <Form.Label className="small fw-semibold">Post ID</Form.Label>
-                <Form.Control
-                  type="number"
-                  value={createForm.post_id}
-                  onChange={(e) => setCreateForm({ ...createForm, post_id: e.target.value, comment_id: '' })}
-                />
-              </Col>
-              <Col>
-                <Form.Label className="small fw-semibold">Comment ID</Form.Label>
-                <Form.Control
-                  type="number"
-                  value={createForm.comment_id}
-                  onChange={(e) => setCreateForm({ ...createForm, comment_id: e.target.value, post_id: '' })}
-                />
-              </Col>
-            </Row>
-            <Form.Group>
-              <Form.Label className="small fw-semibold">Lý do báo cáo</Form.Label>
-              <Form.Control
-                as="textarea"
-                rows={3}
-                required
-                value={createForm.reason}
-                onChange={(e) => setCreateForm({ ...createForm, reason: e.target.value })}
-              />
-            </Form.Group>
-          </Modal.Body>
-          <Modal.Footer>
-            <Button variant="secondary" size="sm" onClick={() => setShowCreate(false)}>Hủy</Button>
-            <Button type="submit" variant="success" size="sm">Tạo báo cáo</Button>
-          </Modal.Footer>
-        </Form>
-      </Modal>
+      <AdminPagination {...pagination} />
     </div>
   );
 }
