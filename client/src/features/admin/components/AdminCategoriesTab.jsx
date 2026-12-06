@@ -1,300 +1,237 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Alert, Badge, Button, Col, Form, Modal, Row, Spinner, Table } from 'react-bootstrap';
-import { useDatabase } from '../../../hooks/useDatabase.js';
-import { adminApi } from '../../../services/adminApi.js';
+﻿// client/src/features/admin/components/AdminCategoriesTab.jsx
+import { useEffect, useState, useMemo, useCallback } from 'react';
+import { Table, Button, Form, Spinner, Alert, Row, Col, Nav } from 'react-bootstrap';
+import { adminService } from '../../../services/adminService.js';
+import { emitSyncEvent, subscribeSyncEvent } from '../../../utils/syncEvents.js';
+import AdminCategoryRow from './AdminCategoryRow.jsx';
+import AdminCategoryPreviewModal from './AdminCategoryPreviewModal.jsx';
+import AdminCategoryFormModal from './AdminCategoryFormModal.jsx';
+
+const hasCategoryUsage = (cat, type) => type === 'RECIPE'
+  ? (cat.recipes?.length ?? cat._count?.recipes ?? 0) > 0
+  : (cat.post_categories?.length ?? cat._count?.post_categories ?? 0) > 0;
 
 export default function AdminCategoriesTab() {
-  const { refreshTick } = useDatabase();
   const [categories, setCategories] = useState([]);
-  const [dietTypes, setDietTypes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [feedback, setFeedback] = useState('');
+  const [search, setSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState('ALL');
+  const [expandedIds, setExpandedIds] = useState(new Set());
+  const [previewItem, setPreviewItem] = useState(null);
+  const [previewType, setPreviewType] = useState('RECIPE');
 
-  // Category modal state
-  const [catModal, setCatModal] = useState(false);
-  const [editingCat, setEditingCat] = useState(null);
-  const [catName, setCatName] = useState('');
+  const [showModal, setShowModal] = useState(false);
+  const [modalMode, setModalMode] = useState('CREATE');
+  const [activeCategory, setActiveCategory] = useState(null);
+  const [categoryName, setCategoryName] = useState('');
+  const [actionMsg, setActionMsg] = useState('');
 
-  // DietType modal state
-  const [dietModal, setDietModal] = useState(false);
-  const [editingDiet, setEditingDiet] = useState(null);
-  const [dietForm, setDietForm] = useState({ name: '', description: '' });
-
-  const loadAll = useCallback(async () => {
+  const fetchCategories = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const [cats, diets] = await Promise.all([
-        adminApi.listCategories(),
-        adminApi.listDietTypes(),
-      ]);
-      setCategories(cats);
-      setDietTypes(diets);
+      const res = await adminService.getCategories();
+      setCategories(res.data || []);
     } catch (err) {
-      setError(err.message);
+      setError(err.message || 'Không thể tải danh sách danh mục');
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadAll();
-  }, [loadAll, refreshTick]);
+    fetchCategories();
+  }, [fetchCategories]);
 
-  const handleSaveCategory = async (e) => {
+  useEffect(() => {
+    const unsubscribe = subscribeSyncEvent('CATEGORY_CHANGED', fetchCategories);
+    return unsubscribe;
+  }, [fetchCategories]);
+
+  const toggleExpand = (catId) => {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(catId)) next.delete(catId);
+      else next.add(catId);
+      return next;
+    });
+  };
+
+  const recipeCount = useMemo(() => categories.filter((c) => hasCategoryUsage(c, 'RECIPE')).length, [categories]);
+  const blogCount = useMemo(() => categories.filter((c) => hasCategoryUsage(c, 'BLOG')).length, [categories]);
+
+  const filteredCategories = useMemo(() => {
+    return categories.filter((cat) => {
+      const matchSearch = cat.name.toLowerCase().includes(search.trim().toLowerCase());
+      const matchType = typeFilter === 'ALL' || hasCategoryUsage(cat, typeFilter);
+      return matchSearch && matchType;
+    });
+  }, [categories, search, typeFilter]);
+
+  const handleOpenCreate = () => {
+    setModalMode('CREATE');
+    setActiveCategory(null);
+    setCategoryName('');
+    setShowModal(true);
+  };
+
+  const handleOpenEdit = (cat) => {
+    setModalMode('EDIT');
+    setActiveCategory(cat);
+    setCategoryName(cat.name);
+    setShowModal(true);
+  };
+
+  const handleSave = async (e) => {
     e.preventDefault();
-    setError('');
+    if (!categoryName.trim()) return;
     try {
-      if (editingCat) {
-        await adminApi.updateCategory(editingCat.category_id, { name: catName });
-        setFeedback(`Đã cập nhật danh mục #${editingCat.category_id}`);
+      if (modalMode === 'CREATE') {
+        await adminService.createCategory({ name: categoryName.trim() });
+        setActionMsg(`Đã tạo danh mục "${categoryName.trim()}" thành công`);
       } else {
-        await adminApi.createCategory({ name: catName });
-        setFeedback('Đã tạo danh mục công thức mới');
+        await adminService.updateCategory(activeCategory.category_id, { name: categoryName.trim() });
+        setActionMsg(`Đã cập nhật danh mục thành "${categoryName.trim()}"`);
       }
-      setCatModal(false);
-      await loadAll();
+      emitSyncEvent('CATEGORY_CHANGED');
+      setShowModal(false);
+      fetchCategories();
     } catch (err) {
       setError(err.message);
     }
   };
 
-  const handleDeleteCategory = async (cat) => {
-    if (!window.confirm(`Xóa danh mục "${cat.name}"?`)) return;
+  const handleDelete = async (cat) => {
+    if (!window.confirm(`Bạn có chắc muốn xóa danh mục "${cat.name}"?`)) return;
     try {
-      await adminApi.deleteCategory(cat.category_id);
-      setFeedback(`Đã xóa danh mục "${cat.name}"`);
-      await loadAll();
+      await adminService.deleteCategory(cat.category_id);
+      setActionMsg(`Đã xóa danh mục "${cat.name}" thành công`);
+      emitSyncEvent('CATEGORY_CHANGED');
+      fetchCategories();
     } catch (err) {
       setError(err.message);
     }
   };
 
-  const handleSaveDiet = async (e) => {
-    e.preventDefault();
-    setError('');
-    try {
-      if (editingDiet) {
-        await adminApi.updateDietType(editingDiet.diet_type_id, dietForm);
-        setFeedback(`Đã cập nhật chế độ ăn #${editingDiet.diet_type_id}`);
-      } else {
-        await adminApi.createDietType(dietForm);
-        setFeedback('Đã thêm loại chế độ ăn mới');
-      }
-      setDietModal(false);
-      await loadAll();
-    } catch (err) {
-      setError(err.message);
-    }
-  };
-
-  const handleDeleteDiet = async (diet) => {
-    if (!window.confirm(`Xóa chế độ ăn "${diet.name}"?`)) return;
-    try {
-      await adminApi.deleteDietType(diet.diet_type_id);
-      setFeedback(`Đã xóa chế độ ăn "${diet.name}"`);
-      await loadAll();
-    } catch (err) {
-      setError(err.message);
-    }
+  const handlePreview = (item, type) => {
+    setPreviewItem(item);
+    setPreviewType(type);
   };
 
   return (
     <div>
-      <div className="mb-3">
-        <h5 className="fw-bold mb-0">Danh mục món & Chế độ ăn chay</h5>
-        <div className="text-muted small">
-          Quản lý phân loại công thức nấu ăn (Categories) và loại thực phẩm / chế độ ăn (Diet Types).
+      <div className="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <div>
+          <h4 className="fw-bold mb-1 text-dark">Quản Lý Danh Mục Món & Blog</h4>
+          <p className="text-muted small mb-0">Nhóm hiển thị theo công thức và bài viết đang liên kết với danh mục</p>
         </div>
+        <Button variant="success" size="sm" className="rounded-3 px-3 fw-medium" onClick={() => handleOpenCreate()}>
+          <i className="bi bi-plus-lg me-1" /> Thêm danh mục mới
+        </Button>
       </div>
 
-      {feedback && (
-        <Alert variant="success" dismissible onClose={() => setFeedback('')} className="py-2 small">
-          {feedback}
-        </Alert>
-      )}
-      {error && (
-        <Alert variant="danger" dismissible onClose={() => setError('')} className="py-2 small">
-          {error}
+      {actionMsg && (
+        <Alert variant="success" dismissible onClose={() => setActionMsg('')} className="py-2 small rounded-3">
+          <i className="bi bi-check-circle-fill me-2" />{actionMsg}
         </Alert>
       )}
 
-      {loading ? (
-        <div className="text-center py-4">
-          <Spinner animation="border" variant="success" size="sm" />
-        </div>
-      ) : (
-        <Row className="g-4">
-          <Col xs={12} xl={6}>
-            <div className="d-flex justify-content-between align-items-center mb-2">
-              <h6 className="fw-bold mb-0">
-                <i className="bi bi-tags text-success me-1" /> Danh mục công thức ({categories.length})
-              </h6>
-              <Button
-                size="sm"
-                variant="success"
-                onClick={() => {
-                  setEditingCat(null);
-                  setCatName('');
-                  setCatModal(true);
-                }}
-              >
-                <i className="bi bi-plus-lg me-1" /> Thêm
-              </Button>
-            </div>
-            <Table hover size="sm" className="admin-table">
-              <thead>
-                <tr>
-                  <th>ID</th>
-                  <th>Tên danh mục</th>
-                  <th>Bài / Công thức</th>
-                  <th className="text-end">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody>
-                {categories.map((cat) => (
-                  <tr key={cat.category_id}>
-                    <td>#{cat.category_id}</td>
-                    <td className="fw-medium">{cat.name}</td>
-                    <td>
-                      <Badge bg="light" text="dark" className="border">
-                        {cat._count?.post_categories ?? 0} bài • {cat._count?.recipes ?? 0} món
-                      </Badge>
-                    </td>
-                    <td className="text-end">
-                      <div className="d-inline-flex gap-1">
-                        <Button
-                          size="sm"
-                          variant="outline-primary"
-                          onClick={() => {
-                            setEditingCat(cat);
-                            setCatName(cat.name);
-                            setCatModal(true);
-                          }}
-                        >
-                          <i className="bi bi-pencil" />
-                        </Button>
-                        <Button size="sm" variant="outline-danger" onClick={() => handleDeleteCategory(cat)}>
-                          <i className="bi bi-trash" />
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
+      {/* Segmented Nav cho 2 nhóm: Món ăn & công thức vs Blog */}
+      <div className="admin-card mb-3 p-2 bg-light border">
+        <Row className="g-2 align-items-center">
+          <Col xs={12} md={8}>
+            <Nav className="admin-segmented-nav" activeKey={typeFilter} onSelect={(k) => setTypeFilter(k)}>
+              <Nav.Item>
+                <Nav.Link eventKey="ALL">Tất cả ({categories.length})</Nav.Link>
+              </Nav.Item>
+              <Nav.Item>
+                <Nav.Link eventKey="RECIPE">
+                  <i className="bi bi-book-half me-1" /> Tên món ăn & công thức ({recipeCount})
+                </Nav.Link>
+              </Nav.Item>
+              <Nav.Item>
+                <Nav.Link eventKey="BLOG">
+                  <i className="bi bi-journal-richtext me-1" /> Blog (bài viết) ({blogCount})
+                </Nav.Link>
+              </Nav.Item>
+            </Nav>
           </Col>
-
-          <Col xs={12} xl={6}>
-            <div className="d-flex justify-content-between align-items-center mb-2">
-              <h6 className="fw-bold mb-0">
-                <i className="bi bi-flower2 text-success me-1" /> Loại chế độ ăn ({dietTypes.length})
-              </h6>
-              <Button
-                size="sm"
-                variant="success"
-                onClick={() => {
-                  setEditingDiet(null);
-                  setDietForm({ name: '', description: '' });
-                  setDietModal(true);
-                }}
-              >
-                <i className="bi bi-plus-lg me-1" /> Thêm
-              </Button>
-            </div>
-            <Table hover size="sm" className="admin-table">
-              <thead>
-                <tr>
-                  <th>ID</th>
-                  <th>Tên & Mô tả</th>
-                  <th className="text-end">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody>
-                {dietTypes.map((d) => (
-                  <tr key={d.diet_type_id}>
-                    <td>#{d.diet_type_id}</td>
-                    <td>
-                      <div className="fw-medium">{d.name}</div>
-                      <div className="text-muted small">{d.description || '—'}</div>
-                    </td>
-                    <td className="text-end">
-                      <div className="d-inline-flex gap-1">
-                        <Button
-                          size="sm"
-                          variant="outline-primary"
-                          onClick={() => {
-                            setEditingDiet(d);
-                            setDietForm({ name: d.name, description: d.description || '' });
-                            setDietModal(true);
-                          }}
-                        >
-                          <i className="bi bi-pencil" />
-                        </Button>
-                        <Button size="sm" variant="outline-danger" onClick={() => handleDeleteDiet(d)}>
-                          <i className="bi bi-trash" />
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
+          <Col xs={12} md={4}>
+            <Form.Control
+              size="sm"
+              className="bg-white rounded-3"
+              aria-label="Tìm kiếm danh mục" placeholder="Tìm kiếm danh mục..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
           </Col>
         </Row>
+      </div>
+
+      {loading ? (
+        <div className="text-center py-5">
+          <Spinner animation="border" variant="success" />
+          <p className="mt-2 text-muted small">Đang nạp danh mục...</p>
+        </div>
+      ) : error ? (
+        <Alert variant="danger" className="d-flex justify-content-between align-items-center rounded-3">
+          <span><i className="bi bi-exclamation-triangle me-2" />{error}</span>
+          <Button variant="outline-danger" size="sm" onClick={fetchCategories}>Thử lại</Button>
+        </Alert>
+      ) : filteredCategories.length === 0 ? (
+        <div className="text-center py-5 border rounded-4 bg-light">
+          <i className="bi bi-tags text-muted display-4" />
+          <p className="mt-2 text-muted">Chưa có danh mục nào phù hợp với bộ lọc</p>
+          <Button variant="success" size="sm" className="rounded-3" onClick={() => handleOpenCreate()}>Tạo danh mục</Button>
+        </div>
+      ) : (
+        <div className="admin-card overflow-hidden">
+          <Table responsive hover className="mb-0 align-middle admin-table">
+            <thead>
+              <tr>
+                <th style={{ width: 75 }} className="ps-3 text-center">STT</th>
+                <th>Tên danh mục</th>
+                <th>Đang sử dụng cho</th>
+                <th>Công thức liên kết</th>
+                <th>Bài viết liên kết</th>
+                <th className="text-end pe-3">Hành động</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredCategories.map((cat, index) => (
+                <AdminCategoryRow
+                  key={cat.category_id}
+                  cat={cat}
+                  index={index}
+                  isExpanded={expandedIds.has(cat.category_id)}
+                  recipeTotal={cat.recipes?.length ?? (cat._count?.recipes || 0)}
+                  postTotal={cat.post_categories?.length ?? (cat._count?.post_categories || 0)}
+                  onToggle={() => toggleExpand(cat.category_id)}
+                  onEdit={() => handleOpenEdit(cat)}
+                  onDelete={() => handleDelete(cat)}
+                  onPreview={handlePreview}
+                />
+              ))}
+            </tbody>
+          </Table>
+        </div>
       )}
 
-      <Modal show={catModal} onHide={() => setCatModal(false)} centered>
-        <Form onSubmit={handleSaveCategory}>
-          <Modal.Header closeButton>
-            <Modal.Title className="fs-6 fw-bold">
-              {editingCat ? `Sửa danh mục #${editingCat.category_id}` : 'Thêm danh mục công thức'}
-            </Modal.Title>
-          </Modal.Header>
-          <Modal.Body>
-            <Form.Label className="small fw-semibold">Tên danh mục</Form.Label>
-            <Form.Control required value={catName} onChange={(e) => setCatName(e.target.value)} />
-          </Modal.Body>
-          <Modal.Footer>
-            <Button variant="secondary" size="sm" onClick={() => setCatModal(false)}>Hủy</Button>
-            <Button type="submit" variant="success" size="sm">Lưu</Button>
-          </Modal.Footer>
-        </Form>
-      </Modal>
+      {/* Modal Chi tiết Công thức / Bài viết */}
+      <AdminCategoryPreviewModal
+        show={!!previewItem} onHide={() => setPreviewItem(null)}
+        item={previewItem}
+        itemType={previewType}
+      />
 
-      <Modal show={dietModal} onHide={() => setDietModal(false)} centered>
-        <Form onSubmit={handleSaveDiet}>
-          <Modal.Header closeButton>
-            <Modal.Title className="fs-6 fw-bold">
-              {editingDiet ? `Sửa chế độ ăn #${editingDiet.diet_type_id}` : 'Thêm loại chế độ ăn'}
-            </Modal.Title>
-          </Modal.Header>
-          <Modal.Body className="d-flex flex-column gap-3">
-            <Form.Group>
-              <Form.Label className="small fw-semibold">Tên chế độ ăn</Form.Label>
-              <Form.Control
-                required
-                value={dietForm.name}
-                onChange={(e) => setDietForm({ ...dietForm, name: e.target.value })}
-              />
-            </Form.Group>
-            <Form.Group>
-              <Form.Label className="small fw-semibold">Mô tả</Form.Label>
-              <Form.Control
-                as="textarea"
-                rows={3}
-                value={dietForm.description}
-                onChange={(e) => setDietForm({ ...dietForm, description: e.target.value })}
-              />
-            </Form.Group>
-          </Modal.Body>
-          <Modal.Footer>
-            <Button variant="secondary" size="sm" onClick={() => setDietModal(false)}>Hủy</Button>
-            <Button type="submit" variant="success" size="sm">Lưu</Button>
-          </Modal.Footer>
-        </Form>
-      </Modal>
+      {/* Modal Thêm / Sửa Danh mục */}
+      <AdminCategoryFormModal
+        show={showModal} onHide={() => setShowModal(false)}
+        modalMode={modalMode}
+        categoryName={categoryName} setCategoryName={setCategoryName}
+        onSubmit={handleSave}
+      />
     </div>
   );
 }

@@ -1,0 +1,6 @@
+﻿// client/src/pages/Home.jsx
+import HomeMain from '../features/home/components/HomeMain.jsx';
+
+export default function Home() {
+  return <HomeMain />;
+}

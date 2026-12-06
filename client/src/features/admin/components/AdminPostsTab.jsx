@@ -1,402 +1,242 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Alert, Badge, Button, Col, Form, Modal, Row, Spinner, Table } from 'react-bootstrap';
+// D:/SWP391/SWP391/client/src/features/admin/components/AdminPostsTab.jsx
+import { useEffect, useState, useCallback } from 'react';
+import { Table, Button, Form, Row, Col, Spinner, Alert } from 'react-bootstrap';
+import { adminService } from '../../../services/adminService.js';
+import AdminPagination from './AdminPagination.jsx';
+import { useAdminPagination } from '../hooks/useAdminPagination.js';
+import { emitSyncEvent, subscribeSyncEvent } from '../../../utils/syncEvents.js';
 import { useDatabase } from '../../../hooks/useDatabase.js';
-import { adminApi } from '../../../services/adminApi.js';
-
-const EMPTY_FORM = {
-  author_id: 2,
-  post_type: 'BLOG',
-  status: 'PUBLISHED',
-  title: '',
-  content: '',
-  video_url: '',
-  thumbnail_url: '',
-  duration: 300,
-};
+import PostComposer from '../../community/components/PostComposer.jsx';
 
 export default function AdminPostsTab() {
-  const { refreshTick } = useDatabase();
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [feedback, setFeedback] = useState('');
-
-  const [search, setSearch] = useState('');
+  const { user } = useDatabase();
+  const [categories, setCategories] = useState([]);
   const [typeFilter, setTypeFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [search, setSearch] = useState('');
+  const [editingPost, setEditingPost] = useState(null);
+  const [actionMsg, setActionMsg] = useState('');
 
-  const [showModal, setShowModal] = useState(false);
-  const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState(EMPTY_FORM);
-  const [saving, setSaving] = useState(false);
-
-  const loadPosts = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    try {
-      const data = await adminApi.listPosts({
-        search,
-        type: typeFilter,
+  const fetchPage = useCallback(
+    (pagination) =>
+      adminService.getPosts({
+        postType: typeFilter,
         status: statusFilter,
-        limit: 50,
-      });
-      setItems(data.items);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }, [search, typeFilter, statusFilter]);
+        search,
+        ...pagination,
+      }),
+    [typeFilter, statusFilter, search]
+  );
 
+  const pagination = useAdminPagination({
+    fetchPage,
+    filterKey: JSON.stringify([typeFilter, statusFilter, search]),
+    limit: 50,
+    errorMessage: 'Không thể tải danh sách bài viết',
+  });
+
+  const { data: posts, loading, error, setError, refresh: fetchPosts } = pagination;
+
+  // Tự động nạp danh mục bài viết khi vào trang
   useEffect(() => {
-    loadPosts();
-  }, [loadPosts, refreshTick]);
+    adminService
+      .getCategories()
+      .then((res) => setCategories(res.data || []))
+      .catch(() => {});
+  }, []);
 
-  const openCreate = () => {
-    setEditing(null);
-    setForm(EMPTY_FORM);
-    setShowModal(true);
-  };
-
-  const openEdit = (post) => {
-    setEditing(post);
-    setForm({
-      author_id: post.author_id,
-      post_type: post.post_type,
-      status: post.status,
-      title: post.blog?.title ?? post.video?.title ?? '',
-      content: post.blog?.content ?? '',
-      video_url: post.video?.video_url ?? '',
-      thumbnail_url: post.video?.thumbnail_url ?? '',
-      duration: post.video?.duration ?? 0,
-    });
-    setShowModal(true);
-  };
-
-  const handleSave = async (e) => {
-    e.preventDefault();
-    setSaving(true);
-    setError('');
-    try {
-      if (editing) {
-        const payload = {
-          title: form.title,
-          status: form.status,
-          ...(editing.post_type === 'BLOG'
-            ? { content: form.content }
-            : {
-                video_url: form.video_url,
-                thumbnail_url: form.thumbnail_url || null,
-                duration: Number(form.duration) || 0,
-              }),
-        };
-        await adminApi.updatePost(editing.post_id, payload);
-        setFeedback(`Đã cập nhật bài đăng #${editing.post_id}`);
-      } else {
-        const payload = {
-          author_id: Number(form.author_id) || 1,
-          post_type: form.post_type,
-          status: form.status,
-          title: form.title,
-          ...(form.post_type === 'BLOG'
-            ? { content: form.content }
-            : {
-                video_url: form.video_url,
-                thumbnail_url: form.thumbnail_url || null,
-                duration: Number(form.duration) || 0,
-              }),
-        };
-        await adminApi.createPost(payload);
-        setFeedback(`Đã tạo ${form.post_type} mới thành công`);
+  // Tự động cập nhật danh sách bài viết khi có tác động từ các tab/trang khác
+  useEffect(() => {
+    const unsubscribe = subscribeSyncEvent(
+      ['POST_CHANGED', 'MODERATION_CHANGED', 'REPORT_CHANGED', 'CATEGORY_CHANGED', 'USER_CHANGED'],
+      () => {
+        fetchPosts();
       }
-      setShowModal(false);
-      await loadPosts();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setSaving(false);
-    }
-  };
+    );
+    return unsubscribe;
+  }, [fetchPosts]);
 
-  const handleQuickStatus = async (post, nextStatus) => {
-    setError('');
+  const handleUpdateStatus = async (postId, status) => {
     try {
-      await adminApi.updatePostStatus(post.post_id, nextStatus);
-      setFeedback(`Bài #${post.post_id} → ${nextStatus}`);
-      await loadPosts();
+      await adminService.updatePostStatus(postId, status);
+      setActionMsg(`Đã cập nhật trạng thái bài viết thành công`);
+      emitSyncEvent('POST_CHANGED', { postId, status });
+      fetchPosts();
     } catch (err) {
       setError(err.message);
     }
   };
 
-  const handleDelete = async (post) => {
-    if (!window.confirm(`Xóa bài "${post.title}"?`)) return;
-    setError('');
+  const handleDeletePost = async (post) => {
+    const postId = typeof post === 'object' ? post.post_id : post;
+    const currentPost = typeof post === 'object' ? post : posts.find((item) => item.post_id === postId);
+    const postTitle = currentPost?.blog?.title || currentPost?.video?.title || `bài đăng #${postId}`;
+    const contentType = currentPost?.post_type === 'BLOG' ? 'bài viết' : 'video';
+
+    if (!window.confirm(`Bạn có chắc chắn muốn xóa vĩnh viễn ${contentType} "${postTitle}"? Hành động này không thể hoàn tác.`)) {
+      return;
+    }
     try {
-      await adminApi.deletePost(post.post_id);
-      setFeedback(`Đã xóa bài #${post.post_id}`);
-      await loadPosts();
+      await adminService.deletePost(postId, { permanent: true });
+      setActionMsg(`Đã xóa vĩnh viễn ${contentType} thành công`);
+      emitSyncEvent('POST_CHANGED', { postId });
+      emitSyncEvent('COMMENT_CHANGED');
+      fetchPosts();
     } catch (err) {
       setError(err.message);
     }
+  };
+
+  const handleStartEdit = (post) => {
+    setEditingPost(post);
   };
 
   return (
     <div>
-      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+      <div className="d-flex justify-content-between align-items-center mb-3">
         <div>
-          <h5 className="fw-bold mb-0">Quản lý Bài viết & Video</h5>
-          <div className="text-muted small">
-            Tạo mới, chỉnh sửa, duyệt xuất bản, ẩn hoặc xóa Blog & Video hướng dẫn nấu ăn chay.
-          </div>
+          <h4 className="fw-bold mb-1 text-dark">Quản Lý Bài Viết & Video Nấu Ăn</h4>
+          <p className="text-muted small mb-0">Xem xét bài đăng cộng đồng, phê duyệt, chỉnh sửa từ ngữ vi phạm hoặc gỡ bỏ</p>
         </div>
-        <Button variant="success" size="sm" onClick={openCreate}>
-          <i className="bi bi-plus-circle me-1" /> Thêm Blog / Video
-        </Button>
       </div>
 
-      {feedback && (
-        <Alert variant="success" dismissible onClose={() => setFeedback('')} className="py-2 small">
-          {feedback}
-        </Alert>
-      )}
-      {error && (
-        <Alert variant="danger" dismissible onClose={() => setError('')} className="py-2 small">
-          {error}
+      {actionMsg && (
+        <Alert variant="success" dismissible onClose={() => setActionMsg('')} className="py-2 small rounded-3">
+          <i className="bi bi-check-circle-fill me-2" />{actionMsg}
         </Alert>
       )}
 
-      <Row className="g-2 mb-3">
-        <Col xs={12} md={5}>
-          <Form.Control
-            size="sm"
-            placeholder="Tìm theo tiêu đề hoặc nội dung..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </Col>
-        <Col xs={6} md={3}>
-          <Form.Select size="sm" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
-            <option value="">Tất cả loại</option>
-            <option value="BLOG">BLOG</option>
-            <option value="VIDEO">VIDEO</option>
-          </Form.Select>
-        </Col>
-        <Col xs={6} md={3}>
-          <Form.Select size="sm" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-            <option value="">Tất cả trạng thái</option>
-            <option value="PUBLISHED">PUBLISHED</option>
-            <option value="PENDING">PENDING</option>
-            <option value="FLAGGED">FLAGGED</option>
-            <option value="HIDDEN">HIDDEN</option>
-            <option value="REJECTED">REJECTED</option>
-          </Form.Select>
-        </Col>
-      </Row>
+      {/* Bộ lọc */}
+      <div className="admin-card mb-3 p-3">
+        <Row className="g-2">
+          <Col xs={12} md={5}>
+            <Form.Control
+              size="sm"
+              className="rounded-3"
+              aria-label="Tìm theo tiêu đề hoặc tác giả..."
+              placeholder="Tìm theo tiêu đề hoặc tác giả..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && fetchPosts()}
+            />
+          </Col>
+          <Col xs={6} md={3}>
+            <Form.Select aria-label="Loại bài đăng" size="sm" className="rounded-3" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
+              <option value="">Tất cả bài viết & video nấu ăn</option>
+              <option value="BLOG">Bài viết Blog chia sẻ</option>
+              <option value="VIDEO">Video nấu ăn chay</option>
+            </Form.Select>
+          </Col>
+          <Col xs={6} md={3}>
+            <Form.Select aria-label="Trạng thái" size="sm" className="rounded-3" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+              <option value="">Tất cả trạng thái</option>
+              <option value="PUBLISHED">Đã phê duyệt / Xuất bản</option>
+              <option value="PENDING_MODERATION">Chờ kiểm duyệt AI</option>
+              <option value="HIDDEN_BY_AI">AI gắn cờ vi phạm (Chờ Admin duyệt)</option>
+              <option value="DELETED">Đã xóa</option>
+            </Form.Select>
+          </Col>
+          <Col xs={12} md={1}>
+            <Button variant="success" size="sm" className="w-100 rounded-3" onClick={fetchPosts}>Lọc</Button>
+          </Col>
+        </Row>
+      </div>
 
+      {/* Danh sách */}
       {loading ? (
-        <div className="text-center py-4">
-          <Spinner animation="border" variant="success" size="sm" />
+        <div className="text-center py-5">
+          <Spinner animation="border" variant="success" />
+          <p className="mt-2 text-muted small">Đang nạp bài viết & video...</p>
+        </div>
+      ) : error ? (
+        <Alert variant="danger" className="d-flex justify-content-between align-items-center rounded-3">
+          <span><i className="bi bi-exclamation-triangle me-2" />{error}</span>
+          <Button variant="outline-danger" size="sm" onClick={fetchPosts}>Thử lại</Button>
+        </Alert>
+      ) : posts.length === 0 ? (
+        <div className="text-center py-5 border rounded-4 bg-light">
+          <i className="bi bi-file-earmark-x text-muted display-4" />
+          <p className="mt-2 text-muted">Không có bài viết nào phù hợp điều kiện lọc</p>
         </div>
       ) : (
-        <div className="table-responsive">
-          <Table hover className="admin-table">
+        <div className="admin-card overflow-hidden">
+          <Table responsive hover className="mb-0 align-middle admin-table">
             <thead>
               <tr>
-                <th>ID</th>
-                <th>Loại</th>
-                <th>Tiêu đề & Danh mục</th>
-                <th>Tác giả</th>
+                <th className="stt-col">STT</th>
+                <th>Tiêu đề & Tác giả</th>
+                <th>Phân loại</th>
                 <th>Trạng thái</th>
-                <th className="text-end">Thao tác</th>
+                <th>Phản hồi</th>
+                <th className="text-end text-nowrap" style={{ width: 140, minWidth: 130 }}>Hành động</th>
               </tr>
             </thead>
             <tbody>
-              {items.map((post) => (
-                <tr key={post.post_id}>
-                  <td>#{post.post_id}</td>
-                  <td>
-                    <Badge bg={post.post_type === 'VIDEO' ? 'info' : 'primary'}>
-                      {post.post_type}
-                    </Badge>
-                  </td>
-                  <td>
-                    <div className="fw-semibold">{post.title}</div>
-                    <div className="d-flex flex-wrap gap-1 mt-1">
-                      {post.categories?.map((c) => (
-                        <Badge key={c.category_id} bg="light" text="dark" className="border">
-                          {c.name}
-                        </Badge>
-                      ))}
-                    </div>
-                  </td>
-                  <td>{post.author?.full_name || `#${post.author_id}`}</td>
-                  <td>
-                    <Badge
-                      bg={
-                        post.status === 'PUBLISHED'
-                          ? 'success'
-                          : post.status === 'FLAGGED'
-                            ? 'danger'
-                            : post.status === 'PENDING'
-                              ? 'warning'
-                              : 'secondary'
-                      }
-                    >
-                      {post.status}
-                    </Badge>
-                  </td>
-                  <td className="text-end">
-                    <div className="d-inline-flex gap-1">
-                      {post.status !== 'PUBLISHED' && (
-                        <Button
-                          size="sm"
-                          variant="outline-success"
-                          onClick={() => handleQuickStatus(post, 'PUBLISHED')}
-                          title="Duyệt & Xuất bản"
-                        >
+              {posts.map((p, index) => {
+                const title = p.blog?.title || p.video?.title || 'Không có tiêu đề';
+                return (
+                  <tr key={p.post_id}>
+                    <td className="stt-col">{(pagination.page - 1) * pagination.limit + index + 1}</td>
+                    <td>
+                      <div className="fw-semibold text-dark text-truncate" style={{ maxWidth: 320 }}>{title}</div>
+                      <div className="text-muted small">Tác giả: {p.author?.full_name}</div>
+                    </td>
+                    <td>
+                      <span className={`cx-badge ${p.post_type === 'BLOG' ? 'cx-badge-info' : 'cx-badge-active'}`}>
+                        {p.post_type === 'BLOG' ? 'Blog chia sẻ' : 'Video nấu ăn'}
+                      </span>
+                    </td>
+                    <td>
+                      <span className={`cx-badge ${
+                        p.status === 'PUBLISHED' ? 'cx-badge-active' :
+                        p.status === 'HIDDEN_BY_AI' ? 'cx-badge-locked' :
+                        p.status === 'PENDING_MODERATION' ? 'cx-badge-info' : 'cx-badge-neutral'
+                      }`}>
+                        {p.status === 'PUBLISHED' ? 'Đã phê duyệt' :
+                         p.status === 'HIDDEN_BY_AI' ? 'AI gắn cờ' :
+                         p.status === 'PENDING_MODERATION' ? 'Chờ kiểm duyệt AI' :
+                         p.status === 'DELETED' ? 'Đã xóa' : p.status}
+                      </span>
+                    </td>
+                    <td className="small text-muted">{p._count.comments} bình luận · {p._count.reports} báo cáo</td>
+                    <td className="text-end text-nowrap"><div className="d-inline-flex gap-1 justify-content-end align-items-center">
+                      {p.status !== 'PUBLISHED' && (
+                        <Button variant="outline-success" size="sm" className="me-1 rounded-3" onClick={() => handleUpdateStatus(p.post_id, 'PUBLISHED')} title="Duyệt xuất bản">
                           <i className="bi bi-check-lg" />
                         </Button>
                       )}
-                      {post.status !== 'HIDDEN' && (
-                        <Button
-                          size="sm"
-                          variant="outline-secondary"
-                          onClick={() => handleQuickStatus(post, 'HIDDEN')}
-                          title="Ẩn bài"
-                        >
-                          <i className="bi bi-eye-slash" />
-                        </Button>
-                      )}
-                      <Button size="sm" variant="outline-primary" onClick={() => openEdit(post)} title="Sửa">
+                      <Button variant="outline-primary" size="sm" className="me-1 rounded-3" onClick={() => handleStartEdit(p)} title="Chỉnh sửa nội dung vi phạm">
                         <i className="bi bi-pencil" />
                       </Button>
-                      <Button size="sm" variant="outline-danger" onClick={() => handleDelete(post)} title="Xóa">
+                      <Button variant="outline-danger" size="sm" className="rounded-3" onClick={() => handleDeletePost(p)} title={`Xóa vĩnh viễn ${p.post_type === 'BLOG' ? 'bài viết' : 'video'}`} aria-label={`Xóa vĩnh viễn ${p.post_type === 'BLOG' ? 'bài viết' : 'video'}: ${title}`}>
                         <i className="bi bi-trash" />
                       </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-              {items.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="text-center text-muted py-4">
-                    Không có bài viết/video nào khớp bộ lọc.
-                  </td>
-                </tr>
-              )}
+                    </div></td>
+                  </tr>
+                );
+              })}
             </tbody>
           </Table>
         </div>
       )}
 
-      <Modal show={showModal} onHide={() => setShowModal(false)} size="lg" centered>
-        <Form onSubmit={handleSave}>
-          <Modal.Header closeButton>
-            <Modal.Title className="fs-6 fw-bold">
-              {editing ? `Chỉnh sửa bài #${editing.post_id}` : 'Tạo bài viết / video mới'}
-            </Modal.Title>
-          </Modal.Header>
-          <Modal.Body className="d-flex flex-column gap-3">
-            <Row className="g-2">
-              <Col md={4}>
-                <Form.Label className="small fw-semibold">Loại nội dung</Form.Label>
-                <Form.Select
-                  disabled={Boolean(editing)}
-                  value={form.post_type}
-                  onChange={(e) => setForm({ ...form, post_type: e.target.value })}
-                >
-                  <option value="BLOG">BLOG</option>
-                  <option value="VIDEO">VIDEO</option>
-                </Form.Select>
-              </Col>
-              <Col md={4}>
-                <Form.Label className="small fw-semibold">Trạng thái</Form.Label>
-                <Form.Select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>
-                  <option value="PUBLISHED">PUBLISHED</option>
-                  <option value="PENDING">PENDING</option>
-                  <option value="HIDDEN">HIDDEN</option>
-                  <option value="FLAGGED">FLAGGED</option>
-                  <option value="REJECTED">REJECTED</option>
-                </Form.Select>
-              </Col>
-              {!editing && (
-                <Col md={4}>
-                  <Form.Label className="small fw-semibold">Author ID</Form.Label>
-                  <Form.Control
-                    type="number"
-                    min={1}
-                    value={form.author_id}
-                    onChange={(e) => setForm({ ...form, author_id: e.target.value })}
-                  />
-                </Col>
-              )}
-            </Row>
+      {/* Modal Chỉnh sửa bài viết / video đồng bộ với người dùng */}
+      {editingPost && (
+        <PostComposer
+          post={editingPost}
+          user={user}
+          categories={categories}
+          onClose={() => setEditingPost(null)}
+          onSaved={() => {
+            setActionMsg(`Đã chỉnh sửa nội dung ${editingPost.post_type === 'BLOG' ? 'bài viết' : 'video'} thành công`);
+            emitSyncEvent('POST_CHANGED', { postId: editingPost.post_id });
+            setEditingPost(null);
+            fetchPosts();
+          }}
+        />
+      )}
 
-            <Form.Group>
-              <Form.Label className="small fw-semibold">Tiêu đề</Form.Label>
-              <Form.Control
-                required
-                value={form.title}
-                onChange={(e) => setForm({ ...form, title: e.target.value })}
-              />
-            </Form.Group>
-
-            {form.post_type === 'BLOG' ? (
-              <Form.Group>
-                <Form.Label className="small fw-semibold">Nội dung Blog</Form.Label>
-                <Form.Control
-                  as="textarea"
-                  rows={4}
-                  required
-                  value={form.content}
-                  onChange={(e) => setForm({ ...form, content: e.target.value })}
-                />
-              </Form.Group>
-            ) : (
-              <>
-                <Form.Group>
-                  <Form.Label className="small fw-semibold">Video URL</Form.Label>
-                  <Form.Control
-                    type="url"
-                    required
-                    placeholder="https://www.youtube.com/watch?v=..."
-                    value={form.video_url}
-                    onChange={(e) => setForm({ ...form, video_url: e.target.value })}
-                  />
-                </Form.Group>
-                <Row className="g-2">
-                  <Col md={8}>
-                    <Form.Label className="small fw-semibold">Thumbnail URL (tuỳ chọn)</Form.Label>
-                    <Form.Control
-                      type="url"
-                      value={form.thumbnail_url}
-                      onChange={(e) => setForm({ ...form, thumbnail_url: e.target.value })}
-                    />
-                  </Col>
-                  <Col md={4}>
-                    <Form.Label className="small fw-semibold">Thời lượng (giây)</Form.Label>
-                    <Form.Control
-                      type="number"
-                      min={0}
-                      value={form.duration}
-                      onChange={(e) => setForm({ ...form, duration: e.target.value })}
-                    />
-                  </Col>
-                </Row>
-              </>
-            )}
-          </Modal.Body>
-          <Modal.Footer>
-            <Button variant="secondary" size="sm" onClick={() => setShowModal(false)}>
-              Hủy
-            </Button>
-            <Button type="submit" variant="success" size="sm" disabled={saving}>
-              {saving ? 'Đang lưu...' : 'Lưu lại'}
-            </Button>
-          </Modal.Footer>
-        </Form>
-      </Modal>
+      <AdminPagination {...pagination} />
     </div>
   );
 }

@@ -1,66 +1,49 @@
-import { adminApi } from './adminApi.js';
+// D:/SWP391/SWP391/client/src/services/adminService.js
+import apiClient from './apiClient.js';
 
-/**
- * Adapter bridging ChayXanh Admin UI components (AdminDashboardTab, AdminSystemHealthBanner, ...)
- * to the live Group6 Mock Backend API (/api/v1/admin/*).
- */
 export const adminService = {
-  async getDashboardStats() {
-    const [dashboard, aiMetrics] = await Promise.all([
-      adminApi.getDashboard(),
-      adminApi.getAiMetrics(),
-    ]);
+  // FE-10: Dashboard tổng quan
+  getDashboardStats: () => apiClient.get('/admin/dashboard/stats'),
+  getSystemHealth: (signal) => apiClient.get('/admin/system-health', { signal }),
 
-    const ov = dashboard.overview;
-    const summary = aiMetrics.summary;
+  // FE-01: Quản lý thành viên
+  getUsers: (params = {}) => apiClient.get('/admin/users', { params }),
+  getUserContent: (userId) => apiClient.get(`/admin/users/${userId}/content`),
+  updateUserStatus: (userId, status) => apiClient.patch(`/admin/users/${userId}/status`, { status }),
+  deleteUser: (userId) => apiClient.delete(`/admin/users/${userId}`),
+  restoreUser: (userId) => apiClient.post(`/admin/users/${userId}/restore`),
 
-    return {
-      data: {
-        members: {
-          total: ov.totalMembers,
-          active: ov.activeMembers,
-          locked: ov.suspendedMembers,
-        },
-        content: {
-          blogs: ov.totalBlogs,
-          videos: ov.totalVideos,
-          comments: ov.totalComments,
-          hiddenByAi: ov.pendingModerationJobs,
-        },
-        ai: {
-          totalRequests: summary.totalRequests,
-          successRequests: summary.successCount,
-          errorRequests: summary.errorCount,
-          accuracyRate: Math.round(summary.avgAccuracy),
-          recentLogs: dashboard.recentActivities?.latestAiLogs || [],
-        },
-        reports: {
-          pending: ov.pendingReports,
-          recent: dashboard.recentActivities?.pendingReports || [],
-        },
-      },
-    };
-  },
+  // FE-02: Quản lý bài viết & video
+  getPosts: (params = {}) => apiClient.get('/admin/posts', { params }),
+  updatePostStatus: (postId, status) => apiClient.patch(`/admin/posts/${postId}/status`, { status }),
+  updatePost: (postId, data) => apiClient.put(`/admin/posts/${postId}`, data),
+  deletePost: (postId, { permanent = true } = {}) =>
+    apiClient.delete(`/admin/posts/${postId}${permanent ? '?permanent=true' : ''}`),
 
-  async getSystemHealth(signal) {
-    let backendUp = false;
-    try {
-      const res = await fetch('/api/v1/health', { signal });
-      backendUp = res.ok;
-    } catch (err) {
-      if (err?.name === 'AbortError') throw err;
-      backendUp = false;
-    }
+  // FE-03: Quản lý bình luận
+  getComments: (params = {}) => apiClient.get('/admin/comments', { params }),
+  updateCommentStatus: (commentId, status) => apiClient.patch(`/admin/comments/${commentId}/status`, { status }),
+  deleteComment: (commentId) => apiClient.delete(`/admin/comments/${commentId}`),
 
-    return {
-      data: {
-        services: [
-          { id: 'database', status: backendUp ? 'UP' : 'DOWN' },
-          { id: 'aiService', status: backendUp ? 'UP' : 'DOWN' },
-        ],
-        checkedAt: new Date().toISOString(),
-      },
-    };
-  },
+  // FE-04: Quản lý danh mục
+  getCategories: () => apiClient.get('/admin/categories'),
+  createCategory: (data) => apiClient.post('/admin/categories', data),
+  updateCategory: (categoryId, data) => apiClient.put(`/admin/categories/${categoryId}`, data),
+  deleteCategory: (categoryId) => apiClient.delete(`/admin/categories/${categoryId}`),
+
+  // FE-05: Kiểm duyệt nội dung gắn cờ AI
+  getAiFlaggedContent: (signal) => apiClient.get('/admin/moderation/flagged', { signal }),
+  resolveAiFlaggedItem: (data) => apiClient.post('/admin/moderation/resolve', data),
+
+  // FE-06 & FE-07: Giám sát AI models, logs và metrics
+  getAiModels: () => apiClient.get('/admin/ai/models'),
+  getAiLogs: (params = {}) => apiClient.get('/admin/ai/logs', { params }),
+  getAiMetrics: () => apiClient.get('/admin/ai/metrics'),
+
+  // FE-08: Can thiệp thủ công AI
+  interveneAi: (data) => apiClient.post('/admin/ai/intervene', data),
+
+  // FE-09: Quản lý báo cáo vi phạm
+  getReports: (params = {}) => apiClient.get('/admin/reports', { params }),
+  updateReportStatus: (reportId, data) => apiClient.patch(`/admin/reports/${reportId}`, data),
 };
-
