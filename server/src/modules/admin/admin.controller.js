@@ -57,14 +57,14 @@ export async function getDashboardHandler(_req, res, next) {
     }
 }
 
-export async function resetMockDataHandler(_req, res, next) {
-    try {
-        const data = await adminService.resetAllMockData();
-        return sendSuccess(res, data, 'Admin mock store reset to initial seed data');
-    } catch (err) {
-        return next(err);
-    }
-}
+// export async function resetMockDataHandler(_req, res, next) {
+//     try {
+//         const data = await adminService.resetAllMockData();
+//         return sendSuccess(res, data, 'Admin mock store reset to initial seed data');
+//     } catch (err) {
+//         return next(err);
+//     }
+// }
 
 // --- 1. Members CRUD ---
 export async function listMembersHandler(req, res, next) {

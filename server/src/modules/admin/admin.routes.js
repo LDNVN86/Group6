@@ -46,7 +46,7 @@ import {
     listFilteredMembersHandler,
     listFilteredPostsHandler,
     listFilteredCommentsHandler,
-    resetMockDataHandler,
+    // resetMockDataHandler,
     reviewModerationJobHandler,
     updateAiLogHandler,
     updateAiModelHandler,
@@ -68,7 +68,7 @@ adminRouter.use(requireAdminAccess);
 
 // Session & Mock utilities
 adminRouter.get('/me', getAdminSessionHandler);
-adminRouter.post('/mock/reset', resetMockDataHandler);
+// adminRouter.post('/mock/reset', resetMockDataHandler);
 
 // Tab 1: Dashboard (AdminDashboardTab)
 adminRouter.get('/dashboard', getDashboardHandler);

@@ -1,6 +1,7 @@
 import { AppError } from '../../middleware/error.middleware.js';
 import { ROLES } from '../../middleware/rbac.middleware.js';
-import { mockStore, resetMockStore } from './admin.mock.data.js';
+// import { mockStore, resetMockStore } from './admin.mock.data.js';
+import { prisma } from '../../config/prisma.js';
 
 function paginate(items, page = 1, limit = 10) {
     const total = items.length;
@@ -17,8 +18,8 @@ function paginate(items, page = 1, limit = 10) {
     };
 }
 
-function getMemberSummary(userId) {
-    const user = mockStore.members.find((m) => m.user_id === userId);
+async function getMemberSummary(userId) {
+    const user = await prisma.user.findUnique({ where: { user_id: userId } });
     if (!user) return null;
     return {
         user_id: user.user_id,
@@ -29,14 +30,23 @@ function getMemberSummary(userId) {
     };
 }
 
-function enrichPost(post) {
-    const author = getMemberSummary(post.author_id);
+async function enrichPost(post) {
+    const author = await getMemberSummary(post.author_id);
     const categories = (post.category_ids ?? [])
-        .map((cid) => mockStore.categories.find((c) => c.category_id === cid))
+        .map((cid) => prisma.category.findUnique({ where: { category_id: cid } }))
         .filter(Boolean)
         .map((c) => ({ category_id: c.category_id, name: c.name }));
-    const commentsCount = mockStore.comments.filter((c) => c.post_id === post.post_id && !c.deleted_at).length;
-    const reportsCount = mockStore.reports.filter((r) => r.post_id === post.post_id).length;
+    const commentsCount = await prisma.comment.count({
+        where: {
+            post_id: post.post_id,
+            deleted_at: null
+        }
+    });
+    const reportsCount = await prisma.report.count({
+        where: {
+            post_id: post.post_id
+        }
+    });
 
     return {
         ...post,
@@ -51,9 +61,9 @@ function enrichPost(post) {
     };
 }
 
-function enrichComment(comment) {
-    const user = getMemberSummary(comment.user_id);
-    const post = mockStore.posts.find((p) => p.post_id === comment.post_id);
+async function enrichComment(comment) {
+    const user = await getMemberSummary(comment.user_id);
+    const post = await prisma.post.findUnique({ where: { post_id: comment.post_id } });
     return {
         ...comment,
         user,
@@ -68,9 +78,19 @@ function enrichComment(comment) {
     };
 }
 
-function enrichMember(member) {
-    const memberPosts = mockStore.posts.filter((p) => p.author_id === member.user_id && !p.deleted_at);
-    const memberComments = mockStore.comments.filter((c) => c.user_id === member.user_id && !c.deleted_at);
+async function enrichMember(member) {
+    const memberPosts = await prisma.post.findMany({
+        where: {
+            author_id: member.user_id,
+            deleted_at: null
+        }
+    });
+    const memberComments = await prisma.comment.findMany({
+        where: {
+            user_id: member.user_id,
+            deleted_at: null
+        }
+    });
     return {
         ...member,
         roleName: member.role === ROLES.ADMIN ? 'ADMIN' : 'MEMBER',
@@ -83,11 +103,11 @@ function enrichMember(member) {
     };
 }
 
-function enrichModerationJob(job) {
-    const user = getMemberSummary(job.userId);
-    const reviewer = job.reviewedBy ? getMemberSummary(job.reviewedBy) : null;
-    const post = job.postId ? mockStore.posts.find((p) => p.post_id === job.postId) : null;
-    const comment = job.commentId ? mockStore.comments.find((c) => c.comment_id === job.commentId) : null;
+async function enrichModerationJob(job) {
+    const user = await getMemberSummary(job.userId);
+    const reviewer = job.reviewedBy ? await getMemberSummary(job.reviewedBy) : null;
+    const post = job.postId ? await prisma.post.findUnique({ where: { post_id: job.postId } }) : null;
+    const comment = job.commentId ? await prisma.comment.findUnique({ where: { comment_id: job.commentId } }) : null;
     return {
         ...job,
         user,
@@ -101,10 +121,10 @@ function enrichModerationJob(job) {
     };
 }
 
-function enrichReport(report) {
-    const reporter = getMemberSummary(report.reporter_id);
-    const post = report.post_id ? mockStore.posts.find((p) => p.post_id === report.post_id) : null;
-    const comment = report.comment_id ? mockStore.comments.find((c) => c.comment_id === report.comment_id) : null;
+async function enrichReport(report) {
+    const reporter = await getMemberSummary(report.reporter_id);
+    const post = report.post_id ? await prisma.post.findUnique({ where: { post_id: report.post_id } }) : null;
+    const comment = report.comment_id ? await prisma.comment.findUnique({ where: { comment_id: report.comment_id } }) : null;
     return {
         ...report,
         targetType: report.post_id ? 'POST' : 'COMMENT',
@@ -132,7 +152,7 @@ function enrichReport(report) {
 
 function appendAiAuditLog({ modelName, action, status = 'SUCCESS', latencyMs = 0, accuracyScore = 1, errorFeedback = null }) {
     const log = {
-        logId: mockStore.counters.aiLog++,
+        logId: prisma.aiLog.count()++,
         modelName,
         action,
         status,
@@ -149,16 +169,32 @@ function appendAiAuditLog({ modelName, action, status = 'SUCCESS', latencyMs = 0
 // 0. DASHBOARD & MOCK RESET
 // ==========================================
 export async function getDashboardOverview() {
-    const activeMembers = mockStore.members.filter((m) => !m.deleted_at);
-    const activePosts = mockStore.posts.filter((p) => !p.deleted_at);
-    const activeComments = mockStore.comments.filter((c) => !c.deleted_at);
+    const activeMembers = await prisma.member.findMany({
+        where: {
+            deleted_at: null
+        }
+    });
+    const activePosts = await prisma.post.findMany({
+        where: {
+            deleted_at: null
+        }
+    });
+    const activeComments = await prisma.comment.findMany({
+        where: {
+            deleted_at: null
+        }
+    });
 
-    const totalAiLogs = mockStore.aiLogs.length;
-    const errorAiLogs = mockStore.aiLogs.filter((l) => l.status === 'ERROR').length;
-    const avgModelAccuracy =
-        mockStore.aiModels.length > 0
-            ? Number((mockStore.aiModels.reduce((sum, m) => sum + m.accuracy, 0) / mockStore.aiModels.length).toFixed(2))
-            : 0;
+    const totalAiLogs = await prisma.aiLog.count();
+    const errorAiLogs = await prisma.aiLog.count({
+        where: {
+            status: 'ERROR'
+        }
+    });
+    // const avgModelAccuracy =
+    //     prisma.aiGeneration.length > 0
+    //         ? Number((prisma.aiGeneration.reduce((sum, g) => sum + g.accuracy, 0) / prisma.aiGeneration.length).toFixed(2))
+    //         : 0;
 
     return {
         overview: {
@@ -171,15 +207,30 @@ export async function getDashboardOverview() {
             flaggedPosts: activePosts.filter((p) => p.status === 'FLAGGED').length,
             totalComments: activeComments.length,
             flaggedComments: activeComments.filter((c) => c.is_flagged_by_ai || c.status === 'FLAGGED').length,
-            totalCategories: mockStore.categories.length,
-            totalDietTypes: mockStore.dietTypes.length,
-            pendingModerationJobs: mockStore.moderationJobs.filter((j) => j.reviewStatus === 'PENDING_REVIEW').length,
-            pendingReports: mockStore.reports.filter((r) => r.status === 'PENDING' || r.status === 'REVIEWING').length,
-            activeAiModels: mockStore.aiModels.filter((m) => m.enabled && m.status === 'ACTIVE').length,
-            totalAiModels: mockStore.aiModels.length,
+            totalCategories: await prisma.category.count(),
+            totalDietTypes: await prisma.dietType.count(),
+            pendingModerationJobs: await prisma.contentModerationJob.count({
+                where: {
+                    reviewStatus: 'PENDING_REVIEW'
+                }
+            }),
+            pendingReports: await prisma.contentReport.count({
+                where: {
+                    status: {
+                        in: ['PENDING', 'REVIEWING']
+                    }
+                }
+            }),
+            // activeAiModels: await prisma.aiModel.count({
+            //     where: {
+            //         enabled: true,
+            //         status: 'ACTIVE'
+            //     }
+            // }),
+            // totalAiModels: await prisma.aiModel.count(),
             aiTotalLogs: totalAiLogs,
             aiErrorRate: totalAiLogs > 0 ? Number(((errorAiLogs / totalAiLogs) * 100).toFixed(2)) : 0,
-            aiAverageAccuracy: avgModelAccuracy,
+            // aiAverageAccuracy: avgModelAccuracy,
         },
         charts: {
             postsByType: {
@@ -194,48 +245,71 @@ export async function getDashboardOverview() {
                 REJECTED: activePosts.filter((p) => p.status === 'REJECTED').length,
             },
             reportsByStatus: {
-                PENDING: mockStore.reports.filter((r) => r.status === 'PENDING').length,
-                REVIEWING: mockStore.reports.filter((r) => r.status === 'REVIEWING').length,
-                RESOLVED: mockStore.reports.filter((r) => r.status === 'RESOLVED').length,
-                DISMISSED: mockStore.reports.filter((r) => r.status === 'DISMISSED').length,
+                PENDING: await prisma.report.contentReport.count({
+                    where: {
+                        status: 'PENDING'
+                    }
+                }),
+                REVIEWING: await prisma.report.count({
+                    where: {
+                        status: 'REVIEWING'
+                    }
+                }),
+                RESOLVED: await prisma.report.count({
+                    where: {
+                        status: 'RESOLVED'
+                    }
+                }),
+                DISMISSED: await prisma.report.count({
+                    where: {
+                        status: 'DISMISSED'
+                    }
+                }),
             },
-            aiAccuracyByModel: mockStore.aiModels.map((m) => ({
-                id: m.id,
-                key: m.key,
-                name: m.name,
-                accuracy: m.accuracy,
-                status: m.status,
-                enabled: m.enabled,
-            })),
+            // aiAccuracyByModel: mockStore.aiModels.map((m) => ({
+            //     id: m.id,
+            //     key: m.key,
+            //     name: m.name,
+            //     accuracy: m.accuracy,
+            //     status: m.status,
+            //     enabled: m.enabled,
+            // })),
         },
         recentActivities: {
             latestPosts: activePosts.slice(0, 5).map(enrichPost),
-            pendingModerations: mockStore.moderationJobs
+            pendingModerations: await prisma.contentModerationJob
                 .filter((j) => j.reviewStatus === 'PENDING_REVIEW')
                 .slice(0, 5)
                 .map(enrichModerationJob),
-            pendingReports: mockStore.reports
+            pendingReports: await prisma.contentModerationJob
                 .filter((r) => r.status === 'PENDING' || r.status === 'REVIEWING')
                 .slice(0, 5)
-                .map(enrichReport),
-            latestAiLogs: mockStore.aiLogs.slice(0, 5),
+                .map(async (job) => enrichReport(job)),
+            latestAiLogs: await prisma.aiLog.findMany({
+                orderBy: { createdAt: 'desc' },
+                take: 5,
+            }),
         },
     };
 }
 
-export async function resetAllMockData() {
-    resetMockStore();
-    return {
-        reset: true,
-        timestamp: new Date().toISOString(),
-    };
-}
+// export async function resetAllMockData() {
+//     resetMockStore();
+//     return {
+//         reset: true,
+//         timestamp: new Date().toISOString(),
+//     };
+// }
 
 // ==========================================
 // 1. MEMBERS CRUD (AdminMembersTab)
 // ==========================================
 export async function listMembers(query) {
-    let items = mockStore.members.filter((m) => (query.includeDeleted ? true : !m.deleted_at));
+    let items = prisma.member.findMany({
+        where: {
+            deleted_at: query.includeDeleted ? undefined : null,
+        }
+    });
 
     if (query.role !== undefined) {
         items = items.filter((m) => m.role === query.role);
@@ -258,7 +332,11 @@ export async function listMembers(query) {
 }
 
 export async function listFilteredMembers(query) {
-    let items = mockStore.members.filter((m) => (query.includeDeleted ? true : !m.deleted_at));
+    let items = prisma.user.findMany({
+        where: {
+            deleted_at: query.includeDeleted ? undefined : null,
+        }
+    });
 
     // Filter by email (case-insensitive substring match)
     if (query.email) {
@@ -291,12 +369,27 @@ export async function listFilteredMembers(query) {
 }
 
 export async function getMemberById(memberId) {
-    const member = mockStore.members.find((m) => m.user_id === memberId && !m.deleted_at);
+    const member = await prisma.member.findUnique({
+        where: {
+            user_id: memberId,
+            deleted_at: null,
+        }
+    });
     if (!member) {
         throw new AppError('Member not found', 404);
     }
-    const posts = mockStore.posts.filter((p) => p.author_id === memberId && !p.deleted_at).map(enrichPost);
-    const comments = mockStore.comments.filter((c) => c.user_id === memberId && !c.deleted_at).map(enrichComment);
+    const posts = await prisma.post.findMany({
+        where: {
+            author_id: memberId,
+            deleted_at: null,
+        }
+    }).then((posts) => posts.map(enrichPost));
+    const comments = await prisma.comment.findMany({
+        where: {
+            user_id: memberId,
+            deleted_at: null,
+        }
+    }).then((comments) => comments.map(enrichComment));
     return {
         ...enrichMember(member),
         posts,
@@ -305,11 +398,21 @@ export async function getMemberById(memberId) {
 }
 
 export async function getMemberPosts(memberId, query) {
-    const member = mockStore.members.find((m) => m.user_id === memberId && !m.deleted_at);
+    const member = await prisma.user.findUnique({
+        where: {
+            user_id: memberId,
+            deleted_at: null,
+        }
+    });
     if (!member) {
         throw new AppError('Member not found', 404);
     }
-    let items = mockStore.posts.filter((p) => p.author_id === memberId && !p.deleted_at);
+    let items = await prisma.post.findMany({
+        where: {
+            author_id: memberId,
+            deleted_at: null,
+        }
+    });
     if (query.type) {
         items = items.filter((p) => p.post_type === query.type);
     }
@@ -324,14 +427,17 @@ export async function getMemberPosts(memberId, query) {
 }
 
 export async function createMember(input) {
-    const exists = mockStore.members.find(
-        (m) => m.email.toLowerCase() === input.email.toLowerCase() && !m.deleted_at,
-    );
+    const exists = await prisma.user.findUnique({
+        where: {
+            email: input.email.toLowerCase(),
+            deleted_at: null,
+        }
+    });
     if (exists) {
         throw new AppError('Email already exists', 409);
     }
     const newMember = {
-        user_id: mockStore.counters.member++,
+        user_id: prisma.user.count()++,
         email: input.email.toLowerCase(),
         full_name: input.full_name,
         role: input.role,
@@ -339,12 +445,17 @@ export async function createMember(input) {
         deleted_at: null,
         created_at: new Date().toISOString(),
     };
-    mockStore.members.unshift(newMember);
+    await prisma.user.create({ data: newMember });
     return enrichMember(newMember);
 }
 
 export async function updateMember(memberId, input, actorUserId) {
-    const member = mockStore.members.find((m) => m.user_id === memberId && !m.deleted_at);
+    const member = await prisma.user.findUnique({
+        where: {
+            user_id: memberId,
+            deleted_at: null,
+        }
+    });
     if (!member) {
         throw new AppError('Member not found', 404);
     }
@@ -352,7 +463,7 @@ export async function updateMember(memberId, input, actorUserId) {
         throw new AppError('Cannot suspend or deactivate your own admin account', 400);
     }
     if (input.email) {
-        const duplicate = mockStore.members.find(
+        const duplicate = await prisma.user.findUnique(
             (m) => m.user_id !== memberId && !m.deleted_at && m.email.toLowerCase() === input.email.toLowerCase(),
         );
         if (duplicate) {
@@ -370,15 +481,33 @@ export async function deleteMember(memberId, hard, actorUserId) {
     if (memberId === actorUserId) {
         throw new AppError('Cannot delete your own admin account', 400);
     }
-    const index = mockStore.members.findIndex((m) => m.user_id === memberId && !m.deleted_at);
-    if (index === -1) {
+    const member = await prisma.user.findUnique({
+        where: {
+            user_id: memberId,
+            deleted_at: null,
+        }
+    });
+    if (!member) {
         throw new AppError('Member not found', 404);
     }
     if (hard) {
-        mockStore.members.splice(index, 1);
+        await prisma.user.delete({
+            where: {
+                user_id: memberId,
+                deleted_at: null,
+            }
+        });
     } else {
-        mockStore.members[index].deleted_at = new Date().toISOString();
-        mockStore.members[index].status = 'INACTIVE';
+        await prisma.user.update({
+            where: {
+                user_id: memberId,
+                deleted_at: null,
+            },
+            data: {
+                deleted_at: new Date().toISOString(),
+                status: 'INACTIVE',
+            }
+        });
     }
     return { deletedId: memberId, hard };
 }
@@ -387,7 +516,11 @@ export async function deleteMember(memberId, hard, actorUserId) {
 // 2. POSTS (BLOGS & VIDEOS) CRUD (AdminPostsTab)
 // ==========================================
 export async function listPosts(query) {
-    let items = mockStore.posts.filter((p) => (query.includeDeleted ? true : !p.deleted_at));
+    let items = await prisma.post.findMany({
+        where: {
+            deleted_at: query.includeDeleted ? undefined : null
+        }
+    });
 
     if (query.type) {
         items = items.filter((p) => p.post_type === query.type);
@@ -418,7 +551,11 @@ export async function listPosts(query) {
 }
 
 export async function listFilteredPosts(query) {
-    let items = mockStore.posts.filter((p) => (query.includeDeleted ? true : !p.deleted_at));
+    let items = prisma.post.findMany({
+        where: {
+            deleted_at: query.includeDeleted ? undefined : null
+        }
+    });
 
     // Filter by author_id (exact match)
     if (query.author_id !== undefined) {
@@ -449,12 +586,26 @@ export async function listFilteredPosts(query) {
 }
 
 export async function getPostById(postId) {
-    const post = mockStore.posts.find((p) => p.post_id === postId && !p.deleted_at);
+    const post = await prisma.post.findUnique({
+        where: {
+            post_id: postId,
+            deleted_at: null
+        }
+    });
     if (!post) {
         throw new AppError('Post not found', 404);
     }
-    const comments = mockStore.comments.filter((c) => c.post_id === postId && !c.deleted_at).map(enrichComment);
-    const reports = mockStore.reports.filter((r) => r.post_id === postId).map(enrichReport);
+    const comments = await prisma.comment.findMany({
+        where: {
+            post_id: postId,
+            deleted_at: null
+        }
+    }).map(enrichComment);
+    const reports = await prisma.report.findMany({
+        where: {
+            post_id: postId
+        }
+    }).map(enrichReport);
     return {
         ...enrichPost(post),
         comments,
@@ -463,11 +614,16 @@ export async function getPostById(postId) {
 }
 
 export async function createPost(input) {
-    const author = mockStore.members.find((m) => m.user_id === input.author_id && !m.deleted_at);
+    const author = await prisma.user.findUnique({
+        where: {
+            user_id: input.author_id,
+            deleted_at: null
+        }
+    });
     if (!author) {
         throw new AppError('Author not found', 404);
     }
-    const postId = mockStore.counters.post++;
+    const postId = await prisma.post.count() + 1;
     const newPost = {
         post_id: postId,
         author_id: input.author_id,
@@ -499,12 +655,19 @@ export async function createPost(input) {
                 }
                 : null,
     };
-    mockStore.posts.unshift(newPost);
+    await prisma.post.create({
+        data: newPost
+    });
     return enrichPost(newPost);
 }
 
 export async function updatePost(postId, input) {
-    const post = mockStore.posts.find((p) => p.post_id === postId && !p.deleted_at);
+    const post = await prisma.post.findUnique({
+        where: {
+            post_id: postId,
+            deleted_at: null
+        }
+    });
     if (!post) {
         throw new AppError('Post not found', 404);
     }
@@ -526,15 +689,31 @@ export async function updatePost(postId, input) {
 }
 
 export async function deletePost(postId, hard) {
-    const index = mockStore.posts.findIndex((p) => p.post_id === postId && !p.deleted_at);
-    if (index === -1) {
+    const post = await prisma.post.findUnique({
+        where: {
+            post_id: postId,
+            deleted_at: null
+        }
+    });
+    if (!post) {
         throw new AppError('Post not found', 404);
     }
     if (hard) {
-        mockStore.posts.splice(index, 1);
+        await prisma.post.delete({
+            where: {
+                post_id: postId
+            }
+        });
     } else {
-        mockStore.posts[index].deleted_at = new Date().toISOString();
-        mockStore.posts[index].status = 'HIDDEN';
+        await prisma.post.update({
+            where: {
+                post_id: postId
+            },
+            data: {
+                deleted_at: new Date().toISOString(),
+                status: 'HIDDEN'
+            }
+        });
     }
     return { deletedId: postId, hard };
 }
@@ -543,7 +722,11 @@ export async function deletePost(postId, hard) {
 // 3. COMMENTS CRUD (AdminCommentsTab)
 // ==========================================
 export async function listComments(query) {
-    let items = mockStore.comments.filter((c) => !c.deleted_at);
+    let items = await prisma.comment.findMany({
+        where: {
+            deleted_at: null
+        }
+    });
     if (query.post_id) items = items.filter((c) => c.post_id === query.post_id);
     if (query.user_id) items = items.filter((c) => c.user_id === query.user_id);
     if (query.status) items = items.filter((c) => c.status === query.status);
@@ -562,7 +745,11 @@ export async function listComments(query) {
 }
 
 export async function listFilteredComments(query) {
-    let items = mockStore.comments.filter((c) => !c.deleted_at);
+    let items = await prisma.comment.findMany({
+        where: {
+            deleted_at: null
+        }
+    });
 
     // Filter by post_id (exact match)
     if (query.post_id !== undefined) {
@@ -588,7 +775,12 @@ export async function listFilteredComments(query) {
 }
 
 export async function getCommentById(commentId) {
-    const comment = mockStore.comments.find((c) => c.comment_id === commentId && !c.deleted_at);
+    const comment = await prisma.comment.findUnique({
+        where: {
+            comment_id: commentId,
+            deleted_at: null
+        }
+    });
     if (!comment) {
         throw new AppError('Comment not found', 404);
     }
@@ -596,13 +788,23 @@ export async function getCommentById(commentId) {
 }
 
 export async function createComment(input) {
-    const post = mockStore.posts.find((p) => p.post_id === input.post_id && !p.deleted_at);
+    const post = await prisma.post.findUnique({
+        where: {
+            post_id: input.post_id,
+            deleted_at: null
+        }
+    });
     if (!post) throw new AppError('Post not found', 404);
-    const user = mockStore.members.find((m) => m.user_id === input.user_id && !m.deleted_at);
+    const user = await prisma.user.findUnique({
+        where: {
+            user_id: input.user_id,
+            deleted_at: null
+        }
+    });
     if (!user) throw new AppError('User not found', 404);
 
     const comment = {
-        comment_id: mockStore.counters.comment++,
+        comment_id: await prisma.comment.count() + 1,
         post_id: input.post_id,
         user_id: input.user_id,
         content: input.content,
@@ -612,12 +814,17 @@ export async function createComment(input) {
         deleted_at: null,
         created_at: new Date().toISOString(),
     };
-    mockStore.comments.unshift(comment);
+    await prisma.comment.create({ data: comment });
     return enrichComment(comment);
 }
 
 export async function updateComment(commentId, input) {
-    const comment = mockStore.comments.find((c) => c.comment_id === commentId && !c.deleted_at);
+    const comment = await prisma.comment.findUnique({
+        where: {
+            comment_id: commentId,
+            deleted_at: null
+        }
+    });
     if (!comment) {
         throw new AppError('Comment not found', 404);
     }
@@ -629,15 +836,31 @@ export async function updateComment(commentId, input) {
 }
 
 export async function deleteComment(commentId, hard) {
-    const index = mockStore.comments.findIndex((c) => c.comment_id === commentId && !c.deleted_at);
-    if (index === -1) {
+    const comment = await prisma.comment.findUnique({
+        where: {
+            comment_id: commentId,
+            deleted_at: null
+        }
+    });
+    if (!comment) {
         throw new AppError('Comment not found', 404);
     }
     if (hard) {
-        mockStore.comments.splice(index, 1);
+        await prisma.comment.delete({
+            where: {
+                comment_id: commentId
+            }
+        });
     } else {
-        mockStore.comments[index].deleted_at = new Date().toISOString();
-        mockStore.comments[index].status = 'DELETED';
+        await prisma.comment.update({
+            where: {
+                comment_id: commentId
+            },
+            data: {
+                deleted_at: new Date().toISOString(),
+                status: 'DELETED'
+            }
+        });
     }
     return { deletedId: commentId, hard };
 }
@@ -646,7 +869,7 @@ export async function deleteComment(commentId, hard) {
 // 4. CATEGORIES & DIET TYPES CRUD (AdminCategoriesTab)
 // ==========================================
 export async function listCategories(query) {
-    let items = mockStore.categories.slice();
+    let items = prisma.category.findMany();
     if (query.search) {
         const kw = query.search.toLowerCase();
         items = items.filter((c) => c.name.toLowerCase().includes(kw));
@@ -665,7 +888,11 @@ export async function listCategories(query) {
 }
 
 export async function getCategoryById(categoryId) {
-    const category = mockStore.categories.find((c) => c.category_id === categoryId);
+    const category = await prisma.category.findUnique({
+        where: {
+            category_id: categoryId
+        }
+    });
     if (!category) throw new AppError('Category not found', 404);
     return {
         category_id: category.category_id,
@@ -680,23 +907,31 @@ export async function getCategoryById(categoryId) {
 }
 
 export async function createCategory(input) {
-    const dup = mockStore.categories.find((c) => c.name.toLowerCase() === input.name.toLowerCase());
+    const dup = await prisma.category.findUnique({
+        where: {
+            name: input.name
+        }
+    });
     if (dup) throw new AppError('Category name already exists', 409);
 
     const created = {
-        category_id: mockStore.counters.category++,
+        category_id: await prisma.category.count() + 1,
         name: input.name,
         recipe_count: 0,
     };
-    mockStore.categories.push(created);
+    await prisma.category.create({ data: created });
     return getCategoryById(created.category_id);
 }
 
 export async function updateCategory(categoryId, input) {
-    const category = mockStore.categories.find((c) => c.category_id === categoryId);
+    const category = await prisma.category.findUnique({
+        where: {
+            category_id: categoryId
+        }
+    });
     if (!category) throw new AppError('Category not found', 404);
 
-    const dup = mockStore.categories.find(
+    const dup = await prisma.category.findUnique(
         (c) => c.category_id !== categoryId && c.name.toLowerCase() === input.name.toLowerCase(),
     );
     if (dup) throw new AppError('Category name already exists', 409);
@@ -706,20 +941,29 @@ export async function updateCategory(categoryId, input) {
 }
 
 export async function deleteCategory(categoryId) {
-    const index = mockStore.categories.findIndex((c) => c.category_id === categoryId);
-    if (index === -1) throw new AppError('Category not found', 404);
-    mockStore.categories.splice(index, 1);
-    // Detach from mock posts
-    mockStore.posts.forEach((p) => {
-        if (p.category_ids) {
-            p.category_ids = p.category_ids.filter((id) => id !== categoryId);
+    const category = await prisma.category.findUnique({
+        where: {
+            category_id: categoryId
         }
     });
+    if (!category) throw new AppError('Category not found', 404);
+
+    await prisma.category.delete({
+        where: {
+            category_id: categoryId
+        }
+    });
+    // Detach from mock posts
+    // mockStore.posts.forEach((p) => {
+    //     if (p.category_ids) {
+    //         p.category_ids = p.category_ids.filter((id) => id !== categoryId);
+    //     }
+    // });
     return { deletedId: categoryId };
 }
 
 export async function listDietTypes(query) {
-    let items = mockStore.dietTypes.slice();
+    let items = await prisma.dietType.findMany();
     if (query.search) {
         const kw = query.search.toLowerCase();
         items = items.filter(
@@ -740,7 +984,11 @@ export async function listDietTypes(query) {
 }
 
 export async function getDietTypeById(dietTypeId) {
-    const dietType = mockStore.dietTypes.find((d) => d.diet_type_id === dietTypeId);
+    const dietType = await prisma.dietType.findUnique({
+        where: {
+            diet_type_id: dietTypeId
+        }
+    });
     if (!dietType) throw new AppError('Diet type not found', 404);
     return {
         diet_type_id: dietType.diet_type_id,
@@ -754,26 +1002,34 @@ export async function getDietTypeById(dietTypeId) {
 }
 
 export async function createDietType(input) {
-    const dup = mockStore.dietTypes.find((d) => d.name.toLowerCase() === input.name.toLowerCase());
+    const dup = await prisma.dietType.findUnique({
+        where: {
+            name: input.name
+        }
+    });
     if (dup) throw new AppError('Diet type name already exists', 409);
 
     const created = {
-        diet_type_id: mockStore.counters.dietType++,
+        diet_type_id: await prisma.dietType.count() + 1,
         name: input.name,
         description: input.description ?? null,
         recipe_count: 0,
         restaurant_count: 0,
     };
-    mockStore.dietTypes.push(created);
+    await prisma.dietType.create({ data: created });
     return getDietTypeById(created.diet_type_id);
 }
 
 export async function updateDietType(dietTypeId, input) {
-    const dietType = mockStore.dietTypes.find((d) => d.diet_type_id === dietTypeId);
+    const dietType = await prisma.dietType.findUnique({
+        where: {
+            diet_type_id: dietTypeId
+        }
+    });
     if (!dietType) throw new AppError('Diet type not found', 404);
 
     if (input.name) {
-        const dup = mockStore.dietTypes.find(
+        const dup = await prisma.dietType.findUnique(
             (d) => d.diet_type_id !== dietTypeId && d.name.toLowerCase() === input.name.toLowerCase(),
         );
         if (dup) throw new AppError('Diet type name already exists', 409);
@@ -786,9 +1042,17 @@ export async function updateDietType(dietTypeId, input) {
 }
 
 export async function deleteDietType(dietTypeId) {
-    const index = mockStore.dietTypes.findIndex((d) => d.diet_type_id === dietTypeId);
-    if (index === -1) throw new AppError('Diet type not found', 404);
-    mockStore.dietTypes.splice(index, 1);
+    const dietType = await prisma.dietType.findUnique({
+        where: {
+            diet_type_id: dietTypeId
+        }
+    });
+    if (!dietType) throw new AppError('Diet type not found', 404);
+    await prisma.dietType.delete({
+        where: {
+            diet_type_id: dietTypeId
+        }
+    });
     return { deletedId: dietTypeId };
 }
 
@@ -796,7 +1060,7 @@ export async function deleteDietType(dietTypeId) {
 // 5. AI MODERATION QUEUE (AdminAiModerationTab)
 // ==========================================
 export async function listModerationJobs(query) {
-    let items = mockStore.moderationJobs.slice();
+    let items = await prisma.contentModerationJob.findMany();
     if (query.reviewStatus) items = items.filter((j) => j.reviewStatus === query.reviewStatus);
     if (query.targetType) items = items.filter((j) => j.targetType === query.targetType);
     if (query.severity) items = items.filter((j) => j.result?.severity === query.severity);
@@ -814,7 +1078,11 @@ export async function listModerationJobs(query) {
 }
 
 export async function getModerationJobById(jobId) {
-    const job = mockStore.moderationJobs.find((j) => j.id === jobId);
+    const job = await prisma.contentModerationJob.findUnique({
+        where: {
+            id: jobId
+        }
+    });
     if (!job) throw new AppError('Moderation job not found', 404);
     return enrichModerationJob(job);
 }
@@ -822,7 +1090,7 @@ export async function getModerationJobById(jobId) {
 export async function createModerationJob(input) {
     const now = new Date().toISOString();
     const job = {
-        id: `mod-job-${mockStore.counters.moderation++}`,
+        id: `mod-job-${await prisma.contentModerationJob.count() + 1}`,
         userId: input.userId,
         postId: input.postId ?? null,
         commentId: input.commentId ?? null,
@@ -847,12 +1115,16 @@ export async function createModerationJob(input) {
         createdAt: now,
         updatedAt: now,
     };
-    mockStore.moderationJobs.unshift(job);
+    await prisma.contentModerationJob.create({ data: job });
     return enrichModerationJob(job);
 }
 
 export async function reviewModerationJob(jobId, input, adminUserId) {
-    const job = mockStore.moderationJobs.find((j) => j.id === jobId);
+    const job = await prisma.contentModerationJob.findUnique({
+        where: {
+            id: jobId
+        }
+    });
     if (!job) throw new AppError('Moderation job not found', 404);
 
     const now = new Date().toISOString();
@@ -865,11 +1137,26 @@ export async function reviewModerationJob(jobId, input, adminUserId) {
         job.reviewStatus = 'APPROVED';
         job.applied = true;
         if (job.postId) {
-            const post = mockStore.posts.find((p) => p.post_id === job.postId);
-            if (post) post.status = 'PUBLISHED';
+            const post = await prisma.post.findUnique({
+                where: {
+                    post_id: job.postId
+                }
+            });
+            if (post) await prisma.post.update({
+                where: {
+                    post_id: job.postId
+                },
+                data: {
+                    status: 'PUBLISHED'
+                }
+            });
         }
         if (job.commentId) {
-            const comment = mockStore.comments.find((c) => c.comment_id === job.commentId);
+            const comment = await prisma.comment.findUnique({
+                where: {
+                    comment_id: job.commentId
+                }
+            });
             if (comment) {
                 comment.status = 'ACTIVE';
                 comment.is_flagged_by_ai = false;
@@ -879,12 +1166,34 @@ export async function reviewModerationJob(jobId, input, adminUserId) {
         job.reviewStatus = 'REMOVED';
         job.applied = true;
         if (job.postId) {
-            const post = mockStore.posts.find((p) => p.post_id === job.postId);
-            if (post) post.status = 'HIDDEN';
+            const post = await prisma.post.findUnique({
+                where: {
+                    post_id: job.postId
+                }
+            });
+            if (post) await prisma.post.update({
+                where: {
+                    post_id: job.postId
+                },
+                data: {
+                    status: 'HIDDEN'
+                }
+            });
         }
         if (job.commentId) {
-            const comment = mockStore.comments.find((c) => c.comment_id === job.commentId);
-            if (comment) comment.status = 'HIDDEN';
+            const comment = await prisma.comment.findUnique({
+                where: {
+                    comment_id: job.commentId
+                }
+            });
+            if (comment) await prisma.comment.update({
+                where: {
+                    comment_id: job.commentId
+                },
+                data: {
+                    status: 'HIDDEN'
+                }
+            });
         }
     } else {
         job.reviewStatus = 'ESCALATED';
@@ -904,9 +1213,17 @@ export async function reviewModerationJob(jobId, input, adminUserId) {
 }
 
 export async function deleteModerationJob(jobId) {
-    const index = mockStore.moderationJobs.findIndex((j) => j.id === jobId);
-    if (index === -1) throw new AppError('Moderation job not found', 404);
-    mockStore.moderationJobs.splice(index, 1);
+    const job = await prisma.contentModerationJob.findUnique({
+        where: {
+            id: jobId
+        }
+    });
+    if (!job) throw new AppError('Moderation job not found', 404);
+    await prisma.contentModerationJob.delete({
+        where: {
+            id: jobId
+        }
+    });
     return { deletedId: jobId };
 }
 
@@ -914,7 +1231,7 @@ export async function deleteModerationJob(jobId) {
 // 6. AI MONITOR - METRICS & LOGS (AdminAiMonitorTab)
 // ==========================================
 export async function getAiMonitorMetrics() {
-    const logs = mockStore.aiLogs;
+    const logs = await prisma.aiLog.findMany();
     const totalRequests = logs.length;
     const successCount = logs.filter((l) => l.status === 'SUCCESS').length;
     const warningCount = logs.filter((l) => l.status === 'WARNING').length;
@@ -973,7 +1290,7 @@ export async function getAiMonitorMetrics() {
 }
 
 export async function listAiLogs(query) {
-    let items = mockStore.aiLogs.slice();
+    let items = await prisma.aiLog.findMany();
     if (query.modelName) {
         const kw = query.modelName.toLowerCase();
         items = items.filter((l) => l.modelName.toLowerCase().includes(kw));
@@ -999,7 +1316,11 @@ export async function listAiLogs(query) {
 }
 
 export async function getAiLogById(logId) {
-    const log = mockStore.aiLogs.find((l) => l.logId === logId);
+    const log = await prisma.aiLog.findUnique({
+        where: {
+            logId: logId
+        }
+    });
     if (!log) throw new AppError('AI log not found', 404);
     return log;
 }
@@ -1009,7 +1330,11 @@ export async function createAiLog(input) {
 }
 
 export async function updateAiLog(logId, input) {
-    const log = mockStore.aiLogs.find((l) => l.logId === logId);
+    const log = await prisma.aiLog.findUnique({
+        where: {
+            logId: logId
+        }
+    });
     if (!log) throw new AppError('AI log not found', 404);
     if (input.status !== undefined) log.status = input.status;
     if (input.accuracyScore !== undefined) log.accuracyScore = input.accuracyScore;
@@ -1018,74 +1343,87 @@ export async function updateAiLog(logId, input) {
 }
 
 export async function deleteAiLog(logId) {
-    const index = mockStore.aiLogs.findIndex((l) => l.logId === logId);
-    if (index === -1) throw new AppError('AI log not found', 404);
-    mockStore.aiLogs.splice(index, 1);
+    const log = await prisma.aiLog.findUnique({
+        where: {
+            logId: logId
+        }
+    });
+    if (!log) throw new AppError('AI log not found', 404);
+    await prisma.aiLog.delete({
+        where: {
+            logId: logId
+        }
+    });
+    // mockStore.aiLogs.splice(index, 1);
     return { deletedId: logId };
 }
 
 // ==========================================
 // 7. AI MANAGEMENT - MODELS & GENERATIONS (AdminAi)
 // ==========================================
-export async function listAiModels() {
-    return mockStore.aiModels.slice();
-}
+// export async function listAiModels() {
+//     return await prisma.aiModel.findMany();
+// }
 
-export async function getAiModelById(modelId) {
-    const model = mockStore.aiModels.find((m) => m.id === modelId || m.key === modelId);
-    if (!model) throw new AppError('AI model configuration not found', 404);
-    return model;
-}
+// export async function getAiModelById(modelId) {
+//     const model = await prisma.aiModel.findUnique({
+//         where: {
+//             id: modelId
+//         }
+//     });
+//     if (!model) throw new AppError('AI model configuration not found', 404);
+//     return model;
+// }
 
-export async function createAiModel(input) {
-    const dup = mockStore.aiModels.find((m) => m.key.toLowerCase() === input.key.toLowerCase());
-    if (dup) throw new AppError('AI model key already exists', 409);
+// export async function createAiModel(input) {
+//     const dup = prisma.aiModel.find((m) => m.key.toLowerCase() === input.key.toLowerCase());
+//     if (dup) throw new AppError('AI model key already exists', 409);
 
-    const model = {
-        id: `model-${mockStore.counters.aiModel++}`,
-        ...input,
-        updatedAt: new Date().toISOString(),
-    };
-    mockStore.aiModels.push(model);
-    appendAiAuditLog({
-        modelName: model.modelName,
-        action: 'ADMIN_CREATE_MODEL',
-        status: 'SUCCESS',
-        errorFeedback: `Registered AI model ${model.name} (${model.key})`,
-    });
-    return model;
-}
+//     const model = {
+//         id: `model-${mockStore.counters.aiModel++}`,
+//         ...input,
+//         updatedAt: new Date().toISOString(),
+//     };
+//     mockStore.aiModels.push(model);
+//     appendAiAuditLog({
+//         modelName: model.modelName,
+//         action: 'ADMIN_CREATE_MODEL',
+//         status: 'SUCCESS',
+//         errorFeedback: `Registered AI model ${model.name} (${model.key})`,
+//     });
+//     return model;
+// }
 
-export async function updateAiModel(modelId, input) {
-    const model = mockStore.aiModels.find((m) => m.id === modelId || m.key === modelId);
-    if (!model) throw new AppError('AI model configuration not found', 404);
+// export async function updateAiModel(modelId, input) {
+//     const model = mockStore.aiModels.find((m) => m.id === modelId || m.key === modelId);
+//     if (!model) throw new AppError('AI model configuration not found', 404);
 
-    Object.entries(input).forEach(([key, value]) => {
-        if (value !== undefined) {
-            model[key] = value;
-        }
-    });
-    model.updatedAt = new Date().toISOString();
+//     Object.entries(input).forEach(([key, value]) => {
+//         if (value !== undefined) {
+//             model[key] = value;
+//         }
+//     });
+//     model.updatedAt = new Date().toISOString();
 
-    appendAiAuditLog({
-        modelName: model.modelName,
-        action: 'ADMIN_INTERVENTION_UPDATE_MODEL',
-        status: 'SUCCESS',
-        errorFeedback: input.lastInterventionNote ?? `Updated configuration for ${model.name}`,
-    });
+//     appendAiAuditLog({
+//         modelName: model.modelName,
+//         action: 'ADMIN_INTERVENTION_UPDATE_MODEL',
+//         status: 'SUCCESS',
+//         errorFeedback: input.lastInterventionNote ?? `Updated configuration for ${model.name}`,
+//     });
 
-    return model;
-}
+//     return model;
+// }
 
-export async function deleteAiModel(modelId) {
-    const index = mockStore.aiModels.findIndex((m) => m.id === modelId || m.key === modelId);
-    if (index === -1) throw new AppError('AI model configuration not found', 404);
-    const [removed] = mockStore.aiModels.splice(index, 1);
-    return { deletedId: removed.id };
-}
+// export async function deleteAiModel(modelId) {
+//     const index = mockStore.aiModels.findIndex((m) => m.id === modelId || m.key === modelId);
+//     if (index === -1) throw new AppError('AI model configuration not found', 404);
+//     const [removed] = mockStore.aiModels.splice(index, 1);
+//     return { deletedId: removed.id };
+// }
 
 export async function listAiGenerations(query) {
-    let items = mockStore.aiGenerations.slice();
+    let items = prisma.aiGeneration.findMany();
     if (query.type) items = items.filter((g) => g.type === query.type);
     if (query.status) items = items.filter((g) => g.status === query.status);
     if (query.userId) items = items.filter((g) => g.userId === query.userId);
@@ -1106,9 +1444,9 @@ export async function listAiGenerations(query) {
 }
 
 export async function deleteAiGeneration(genId) {
-    const index = mockStore.aiGenerations.findIndex((g) => g.id === genId);
+    const index = prisma.aiGeneration.findIndex((g) => g.id === genId);
     if (index === -1) throw new AppError('AI generation record not found', 404);
-    mockStore.aiGenerations.splice(index, 1);
+    await prisma.aiGeneration.delete({ where: { id: genId } });
     return { deletedId: genId };
 }
 
@@ -1116,7 +1454,7 @@ export async function deleteAiGeneration(genId) {
 // 8. REPORTS CRUD (AdminReportsTab)
 // ==========================================
 export async function listReports(query) {
-    let items = mockStore.reports.slice();
+    let items = prisma.report.findMany();
     if (query.status) items = items.filter((r) => r.status === query.status);
     if (query.targetType === 'POST') items = items.filter((r) => Boolean(r.post_id));
     if (query.targetType === 'COMMENT') items = items.filter((r) => Boolean(r.comment_id));
@@ -1133,25 +1471,25 @@ export async function listReports(query) {
 }
 
 export async function getReportById(reportId) {
-    const report = mockStore.reports.find((r) => r.report_id === reportId);
+    const report = await prisma.report.findUnique({ where: { report_id: reportId } });
     if (!report) throw new AppError('Report not found', 404);
     return enrichReport(report);
 }
 
 export async function createReport(input) {
-    const reporter = mockStore.members.find((m) => m.user_id === input.reporter_id && !m.deleted_at);
+    const reporter = await prisma.user.findUnique({ where: { user_id: input.reporter_id } });
     if (!reporter) throw new AppError('Reporter user not found', 404);
     if (input.post_id) {
-        const post = mockStore.posts.find((p) => p.post_id === input.post_id && !p.deleted_at);
+        const post = await prisma.posts.findUnique({ where: { post_id: input.post_id, deleted_at: null } });
         if (!post) throw new AppError('Target post not found', 404);
     }
     if (input.comment_id) {
-        const comment = mockStore.comments.find((c) => c.comment_id === input.comment_id && !c.deleted_at);
+        const comment = await prisma.comment.findUnique({ where: { comment_id: input.comment_id, deleted_at: null } });
         if (!comment) throw new AppError('Target comment not found', 404);
     }
 
     const report = {
-        report_id: mockStore.counters.report++,
+        report_id: await prisma.report.count() + 1,
         reporter_id: input.reporter_id,
         post_id: input.post_id ?? null,
         comment_id: input.comment_id ?? null,
@@ -1160,12 +1498,12 @@ export async function createReport(input) {
         resolution_note: null,
         created_at: new Date().toISOString(),
     };
-    mockStore.reports.unshift(report);
+    await prisma.report.create({ data: report });
     return enrichReport(report);
 }
 
 export async function updateReport(reportId, input) {
-    const report = mockStore.reports.find((r) => r.report_id === reportId);
+    const report = await prisma.report.findUnique({ where: { report_id: reportId } });
     if (!report) throw new AppError('Report not found', 404);
 
     if (input.status !== undefined) report.status = input.status;
@@ -1207,9 +1545,9 @@ export async function updateReport(reportId, input) {
 }
 
 export async function deleteReport(reportId) {
-    const index = mockStore.reports.findIndex((r) => r.report_id === reportId);
-    if (index === -1) throw new AppError('Report not found', 404);
-    mockStore.reports.splice(index, 1);
+    const report = await prisma.report.findUnique({ where: { report_id: reportId } });
+    if (!report) throw new AppError('Report not found', 404);
+    await prisma.report.delete({ where: { report_id: reportId } });
     return { deletedId: reportId };
 }
 
