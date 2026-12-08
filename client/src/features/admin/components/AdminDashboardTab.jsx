@@ -7,7 +7,6 @@ import AdminTriageDeck from './AdminTriageDeck.jsx';
 import AdminKpiCard from './AdminKpiCard.jsx';
 import AdminQuickActions from './AdminQuickActions.jsx';
 import AdminRecentReports from './AdminRecentReports.jsx';
-import AdminRecentAiLogs from './AdminRecentAiLogs.jsx';
 import AdminSystemHealthBanner from './AdminSystemHealthBanner.jsx';
 
 export default function AdminDashboardTab({ onNavigateTab }) {
@@ -164,23 +163,6 @@ export default function AdminDashboardTab({ onNavigateTab }) {
 
         <Col xs={12} sm={6} xl={3}>
           <AdminKpiCard
-            title="Lá chắn & Độ tin cậy AI"
-            value={`${stats.ai.accuracyRate}%`}
-            icon="bi-cpu-fill"
-            colorClass="amber"
-            badgeText={`${stats.ai.totalRequests} truy vấn`}
-            badgeVariant="warning"
-            subtext={`${stats.ai.successRequests} thành công · ${stats.ai.errorRequests} sự cố`}
-            progressPercent={stats.ai.accuracyRate}
-            progressVariant={
-              stats.ai.accuracyRate >= 90 ? 'success' : stats.ai.accuracyRate >= 70 ? 'warning' : 'danger'
-            }
-            onClick={() => onNavigateTab('ai-monitor')}
-          />
-        </Col>
-
-        <Col xs={12} sm={6} xl={3}>
-          <AdminKpiCard
             title="Hàng chờ Kiểm duyệt"
             value={urgentCount}
             icon="bi-shield-exclamation"
@@ -200,10 +182,9 @@ export default function AdminDashboardTab({ onNavigateTab }) {
         flaggedItems={stats.content.hiddenByAi || 0}
       />
 
-      {/* Dòng Hoạt Động Kép (Báo Cáo & AI Telemetry) */}
+      {/* Dòng Hoạt Động Kép (Báo Cáo) */}
       <Row className="g-4 mb-2">
         <AdminRecentReports reports={stats.reports} onNavigateTab={onNavigateTab} />
-        <AdminRecentAiLogs ai={stats.ai} onNavigateTab={onNavigateTab} />
       </Row>
 
       {/* Băng Hạ Tầng & Kết Nối Dịch Vụ */}
