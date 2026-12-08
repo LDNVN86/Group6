@@ -12,8 +12,8 @@ export default function RestaurantDetail({ place, user, onReview, onClose }) {
   const [stars, setStars] = useState(5);
   const [text, setText] = useState('');
   const [notice, setNotice] = useState('');
-  const allReviews = place.reviews;
-  const menu = place.menu;
+  const allReviews = Array.isArray(place.reviews) ? place.reviews : [];
+  const menu = Array.isArray(place.menu) ? place.menu : [];
   const priceRange = place.price_range;
   async function copyAddress() {
     try {
@@ -31,7 +31,7 @@ export default function RestaurantDetail({ place, user, onReview, onClose }) {
   return <ContentDialog title={`Chi tiết ${place.name}`} onClose={onClose} className="cx-restaurant-detail-dialog" hideHeader>
     <div className="cx-restaurant-detail-hero"><RestaurantImage src={resolveRestaurantPhoto(place)} name={place.name} alt={`Ảnh quán ${place.name}`} type={place.type} dietTypeId={place.diet_type_id} isShop={place.type === 'shop'} variant="hero" /><button type="button" className="cx-detail-close" onClick={onClose} aria-label="Đóng chi tiết quán">×</button><div><span>{restaurantTypes.find((item) => item.id === place.type)?.name}</span><h2>{place.name}</h2></div></div>
     <div className="cx-restaurant-detail-body">
-      <div className="cx-detail-stats">{[['star-fill', 'Đánh giá chung', place.rating ? `${place.rating} / 5.0` : 'Chưa đánh giá'], ['clock-fill', 'Giờ mở cửa', place.hours], ['tag-fill', 'Mức giá trung bình', place.proposed ? 'Chưa cập nhật' : priceRange]].map(([icon, label, value]) => <div key={label}><i className={`bi bi-${icon}`} aria-hidden="true" /><span><small>{label}</small><strong>{value}</strong></span></div>)}</div>
+      <div className="cx-detail-stats">{[['star-fill', 'Đánh giá chung', place.rating ? `${place.rating} / 5.0` : 'Chưa đánh giá'], ['clock-fill', 'Giờ mở cửa', place.hours || 'Chưa cập nhật'], ['tag-fill', 'Mức giá trung bình', place.proposed ? 'Chưa cập nhật' : priceRange || 'Chưa cập nhật']].map(([icon, label, value]) => <div key={label}><i className={`bi bi-${icon}`} aria-hidden="true" /><span><small>{label}</small><strong>{value}</strong></span></div>)}</div>
       <div className="cx-detail-address"><div><i className="bi bi-geo-alt-fill" aria-hidden="true" /><p><strong>Địa chỉ:</strong><span>{place.address}</span></p></div><div className="cx-detail-address-actions"><a href={restaurantDirections(place)} target="_blank" rel="noreferrer"><i className="bi bi-sign-turn-right-fill" aria-hidden="true" /> Chỉ Đường Google Maps</a><span><i className="bi bi-telephone-fill" aria-hidden="true" /> {place.phone || 'Chưa có số liên hệ'}</span><button type="button" onClick={copyAddress}><i className="bi bi-copy" aria-hidden="true" /> Sao Chép Địa Chỉ</button></div></div>
       {!resolveRestaurantPhoto(place) && (
         <div className="cx-detail-photo-contribution">
