@@ -31,6 +31,9 @@ export default function ContentDialog({ title, children, onClose, className = ''
       className={`cx-content-dialog ${className}`}
       aria-labelledby={hideHeader ? undefined : 'cx-content-title'}
       aria-label={hideHeader ? title : undefined}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) closeHandler.current?.();
+      }}
     >
       {!hideHeader && <div className="d-flex justify-content-between align-items-start gap-3 border-bottom pb-3 mb-4">
         <h2 id="cx-content-title" className="h5 fw-bold mb-0">
