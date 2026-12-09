@@ -20,15 +20,36 @@ function signTokens(payload) {
 function hashToken(rawToken) {
     return crypto.createHash('sha256').update(rawToken).digest('hex');
 }
+/**
+ * Shape consumed by the web client. It keeps the snake_case contract the client
+ * was written against (user_id, full_name, health_profile) and also exposes the
+ * camelCase aliases already used by the admin/member views.
+ */
 function formatUser(user) {
     return {
-        userId: user.user_id,
+        user_id: user.user_id,
         email: user.email,
-        fullName: user.full_name,
+        full_name: user.full_name,
         role: user.role,
         roleName: user.role === ROLES.ADMIN ? 'ADMIN' : 'MEMBER',
         status: user.status,
+        created_at: user.created_at,
+        health_profile: user.health_profile ?? null,
+        // camelCase aliases (admin dashboard, member page)
+        userId: user.user_id,
+        fullName: user.full_name,
         createdAt: user.created_at,
+        healthProfile: user.health_profile ?? null,
+    };
+}
+/** Auth payload expected by the client: `data.token` plus the user profile. */
+function authResult(user, tokens) {
+    return {
+        user: formatUser(user),
+        token: tokens.accessToken,
+        accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
+        userId: user.user_id,
     };
 }
 export async function register(input) {
@@ -56,6 +77,7 @@ export async function register(input) {
             role: true,
             status: true,
             tokenVersion: true,
+            health_profile: { include: { diet_type: true } },
             created_at: true,
         },
     });
@@ -64,10 +86,7 @@ export async function register(input) {
         role: user.role,
         tokenVersion: user.tokenVersion,
     });
-    return {
-        user: formatUser(user),
-        ...tokens,
-    };
+    return authResult(user, tokens);
 }
 export async function login(input) {
     const normalizedEmail = input.email.toLowerCase();
@@ -82,6 +101,7 @@ export async function login(input) {
             status: true,
             tokenVersion: true,
             deleted_at: true,
+            health_profile: { include: { diet_type: true } },
             created_at: true,
         },
     });
@@ -100,10 +120,7 @@ export async function login(input) {
         role: user.role,
         tokenVersion: user.tokenVersion,
     });
-    return {
-        user: formatUser(user),
-        ...tokens,
-    };
+    return authResult(user, tokens);
 }
 export async function refresh(input) {
     let decoded;
@@ -123,6 +140,7 @@ export async function refresh(input) {
             status: true,
             tokenVersion: true,
             deleted_at: true,
+            health_profile: { include: { diet_type: true } },
             created_at: true,
         },
     });
@@ -137,10 +155,7 @@ export async function refresh(input) {
         role: user.role,
         tokenVersion: user.tokenVersion,
     });
-    return {
-        user: formatUser(user),
-        ...tokens,
-    };
+    return authResult(user, tokens);
 }
 export async function logout(userId) {
     await prisma.user.update({
@@ -163,15 +178,18 @@ export async function getMe(userId) {
                 include: { diet_type: true },
             },
             preferences: true,
+            allergies: true,
         },
     });
     if (!user) {
         throw new AppError('User not found', 404);
     }
     return {
-        ...formatUser(user),
-        healthProfile: user.health_profile,
-        preferences: user.preferences,
+        user: {
+            ...formatUser(user),
+            preferences: user.preferences,
+            allergies: user.allergies,
+        },
     };
 }
 export async function forgotPassword(input) {

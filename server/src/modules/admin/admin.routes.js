@@ -59,6 +59,9 @@ import {
     updatePostHandler,
     updatePostStatusHandler,
     updateReportHandler,
+    getSystemHealthHandler,
+    interveneAiHandler,
+    restoreMemberHandler,
 } from './admin.controller.js';
 
 const adminRouter = Router();
@@ -66,40 +69,55 @@ const adminRouter = Router();
 // All /admin routes require Admin role (Role 1)
 adminRouter.use(requireAdminAccess);
 
+// An empty filter (`?status=`) means "all", not an invalid value. Drop empty
+// query parameters before the per-route zod schemas run.
+adminRouter.use((req, _res, next) => {
+    const cleaned = {};
+    for (const [key, value] of Object.entries(req.query ?? {})) {
+        if (value === '') continue;
+        cleaned[key] = value;
+    }
+    Object.defineProperty(req, 'query', { value: cleaned, writable: true, configurable: true });
+    next();
+});
+
 // Session & Mock utilities
 adminRouter.get('/me', getAdminSessionHandler);
 // adminRouter.post('/mock/reset', resetMockDataHandler);
 
 // Tab 1: Dashboard (AdminDashboardTab)
 adminRouter.get('/dashboard', getDashboardHandler);
+adminRouter.get('/dashboard/stats', getDashboardHandler);
+adminRouter.get('/system-health', getSystemHealthHandler);
 
 // Tab 2: Members CRUD (AdminMembersTab)
 adminRouter.get('/members', listMembersHandler);
 adminRouter.post('/members', createMemberHandler);
+adminRouter.get('/members/filter', listFilteredMembersHandler);
 adminRouter.get('/members/:id', getMemberByIdHandler);
 adminRouter.get('/members/:id/posts', getMemberPostsHandler);
 adminRouter.patch('/members/:id', updateMemberHandler);
 adminRouter.patch('/members/:id/status', updateMemberStatusHandler);
 adminRouter.delete('/members/:id', deleteMemberHandler);
-adminRouter.get('/members/filter', listFilteredMembersHandler);
+adminRouter.post('/members/:id/restore', restoreMemberHandler);
 
 // Tab 3: Posts (Blogs & Videos) CRUD (AdminPostsTab)
 adminRouter.get('/posts', listPostsHandler);
 adminRouter.post('/posts', createPostHandler);
+adminRouter.get('/posts/filter', listFilteredPostsHandler);
 adminRouter.get('/posts/:id', getPostByIdHandler);
 adminRouter.patch('/posts/:id', updatePostHandler);
 adminRouter.patch('/posts/:id/status', updatePostStatusHandler);
 adminRouter.delete('/posts/:id', deletePostHandler);
-adminRouter.get('/posts/filter', listFilteredPostsHandler);
 
 // Tab 4: Comments CRUD (AdminCommentsTab)
 adminRouter.get('/comments', listCommentsHandler);
 adminRouter.post('/comments', createCommentHandler);
+adminRouter.get('/comments/filter', listFilteredCommentsHandler);
 adminRouter.get('/comments/:id', getCommentByIdHandler);
 adminRouter.patch('/comments/:id', updateCommentHandler);
 adminRouter.patch('/comments/:id/status', updateCommentStatusHandler);
 adminRouter.delete('/comments/:id', deleteCommentHandler);
-adminRouter.get('/comments/filter', listFilteredCommentsHandler);
 
 // Tab 5: Categories & Diet Types CRUD (AdminCategoriesTab)
 adminRouter.get('/categories', listCategoriesHandler);
@@ -120,6 +138,7 @@ adminRouter.post('/ai-moderation', createModerationJobHandler);
 adminRouter.get('/ai-moderation/:id', getModerationJobByIdHandler);
 adminRouter.patch('/ai-moderation/:id/review', reviewModerationJobHandler);
 adminRouter.delete('/ai-moderation/:id', deleteModerationJobHandler);
+adminRouter.post('/ai/intervene', interveneAiHandler);
 
 // Tab 7: AI Monitor - Metrics & Logs (AdminAiMonitorTab)
 adminRouter.get('/ai-monitor/metrics', getAiMonitorMetricsHandler);
