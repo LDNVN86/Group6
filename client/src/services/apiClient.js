@@ -1,14 +1,14 @@
 // D:/SWP391/SWP391/client/src/services/apiClient.js
 import axios from 'axios';
-import { mockRequest } from './mockApi.js';
+// import { mockRequest } from './mockApi.js';
 import { getSession, getSessionSnapshot, setSession } from '../utils/session.js';
 const apiClient = axios.create({
   baseURL: '/api', timeout: 15000, withCredentials: true,
   headers: { 'Content-Type': 'application/json' },
   // Chuyển sang API thật bằng cách bỏ adapter này và dùng Axios mặc định.
-  adapter: async (config) => ({
-    data: await mockRequest(config), status: 200, statusText: 'OK', headers: {}, config, request: {},
-  }),
+  // adapter: async (config) => ({
+  //   data: await mockRequest(config), status: 200, statusText: 'OK', headers: {}, config, request: {},
+  // }),
 });
 const isAuthHandshake = (url = '') => /(?:^|\/)auth\/(login|register|refresh|logout)\/?$/.test(url);
 let refreshFlight = null;
