@@ -4,7 +4,7 @@ import { AppError } from '../../middleware/error.middleware.js';
 import { readCookie } from '../../utils/cookies.js';
 import { sendSuccess } from '../../utils/response.js';
 import * as authService from './auth.service.js';
-import { forgotPasswordSchema, loginSchema, refreshTokenSchema, registerSchema, resetPasswordSchema, } from './auth.validation.js';
+import { changePasswordSchema, forgotPasswordSchema, healthHistoryQuerySchema, loginSchema, recordWeightSchema, refreshTokenSchema, registerSchema, resetPasswordSchema, verifyPasswordResetOtpSchema, } from './auth.validation.js';
 
 const REFRESH_COOKIE = 'refreshToken';
 const REFRESH_COOKIE_OPTIONS = {
@@ -138,7 +138,49 @@ export async function resetPasswordHandler(req, res, next) {
     try {
         const input = resetPasswordSchema.parse(req.body);
         const result = await authService.resetPassword(input);
-        return sendSuccess(res, result, 'Password reset successfully');
+        return sendSuccess(res, result, 'Đặt lại mật khẩu thành công. Bạn có thể đăng nhập bằng mật khẩu mới.');
+    }
+    catch (err) {
+        return next(err);
+    }
+}
+export async function verifyPasswordResetOtpHandler(req, res, next) {
+    try {
+        const input = verifyPasswordResetOtpSchema.parse(req.body);
+        const result = await authService.verifyPasswordResetOtp(input);
+        return sendSuccess(res, result, 'Xác minh OTP thành công. Vui lòng đặt mật khẩu mới.');
+    }
+    catch (err) {
+        return next(err);
+    }
+}
+export async function changePasswordHandler(req, res, next) {
+    try {
+        const input = changePasswordSchema.parse(req.body);
+        const result = await authService.changePassword(req.user.userId, input);
+        const { payload, refreshToken } = withoutRefreshToken(result);
+        setRefreshCookie(res, refreshToken);
+        return sendSuccess(res, payload, 'Đổi mật khẩu thành công!');
+    }
+    catch (err) {
+        return next(err);
+    }
+}
+export async function recordWeightHandler(req, res, next) {
+    try {
+        const input = recordWeightSchema.parse(req.body);
+        const result = await authService.recordWeight(req.user.userId, input);
+        return sendSuccess(res, result, 'Recorded weight successfully', 201);
+    }
+    catch (err) {
+        return next(err);
+    }
+}
+export async function healthHistoryHandler(req, res, next) {
+    try {
+        const query = healthHistoryQuerySchema.parse(req.query);
+        const result = await authService.getHealthHistory(req.user.userId, query);
+        return sendSuccess(res, result, 'Fetched health history successfully');
     }
     catch (err) {
         return next(err);

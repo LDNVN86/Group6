@@ -13,15 +13,23 @@ const apiClient = axios.create({
 const isAuthHandshake = (url = '') => /(?:^|\/)auth\/(login|register|refresh|logout)\/?$/.test(url);
 let refreshFlight = null;
 let lastRefresh = null;
+/** Lấy thông báo lỗi đầu tiên từ `details` của server (zod fieldErrors: { field: [message] }). */
+function firstFieldError(details) {
+  if (!details || typeof details !== 'object' || Array.isArray(details)) return null;
+  for (const value of Object.values(details)) {
+    if (Array.isArray(value) && typeof value[0] === 'string') return value[0];
+  }
+  return null;
+}
 function normalizeApiError(error) {
   const data = error.response?.data;
-  const firstDetail = Array.isArray(data?.errors) ? data.errors[0]?.message : null;
+  const firstDetail = (Array.isArray(data?.errors) ? data.errors[0]?.message : null) || firstFieldError(data?.details);
   const message = firstDetail || data?.message || data?.error?.message ||
     (typeof data?.error === 'string' ? data.error : null) || error.message ||
     'Không thể kết nối đến máy chủ. Vui lòng thử lại sau.';
   return Object.assign(new Error(message, { cause: error }), {
-    status: error.response?.status, code: data?.errorCode || error.code || 'NETWORK_ERROR',
-    errorCode: data?.errorCode, requestId: data?.meta?.requestId, details: data?.errors,
+    status: error.response?.status, code: data?.errorCode || data?.details?.code || error.code || 'NETWORK_ERROR',
+    errorCode: data?.errorCode || data?.details?.code, requestId: data?.meta?.requestId, details: data?.errors || data?.details,
   });
 }
 async function performRefresh(snapshot) {

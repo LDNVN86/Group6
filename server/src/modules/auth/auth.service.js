@@ -59,7 +59,7 @@ export async function register(input) {
         select: { user_id: true },
     });
     if (existing) {
-        throw new AppError('Email is already registered', 409);
+        throw new AppError('Email này đã được đăng ký.', 409);
     }
     const passwordHash = await bcrypt.hash(input.password, 10);
     const user = await prisma.user.create({
@@ -106,14 +106,14 @@ export async function login(input) {
         },
     });
     if (!user || user.deleted_at) {
-        throw new AppError('Invalid email or password', 401);
+        throw new AppError('Email hoặc mật khẩu không chính xác.', 401);
     }
     if (user.status !== 'ACTIVE') {
-        throw new AppError('Your account has been suspended. Please contact support.', 403);
+        throw new AppError('Tài khoản của bạn đã bị tạm khóa. Vui lòng liên hệ quản trị viên.', 403);
     }
     const isValid = await bcrypt.compare(input.password, user.password_hash);
     if (!isValid) {
-        throw new AppError('Invalid email or password', 401);
+        throw new AppError('Email hoặc mật khẩu không chính xác.', 401);
     }
     const tokens = signTokens({
         userId: user.user_id,
@@ -192,76 +192,262 @@ export async function getMe(userId) {
         },
     };
 }
+function optionalNumber(value, label, { min, max }) {
+    if (value === undefined)
+        return undefined;
+    if (value === null || value === '')
+        return null;
+    const number = Number(value);
+    if (!Number.isFinite(number) || number < min || number > max) {
+        throw new AppError(`${label} phải nằm trong khoảng ${min} - ${max}.`, 400);
+    }
+    return number;
+}
+function optionalText(value, maxLength) {
+    if (value === undefined)
+        return undefined;
+    if (value === null)
+        return null;
+    const text = String(value).trim();
+    return text ? text.slice(0, maxLength) : null;
+}
+/**
+ * Updates the account name, HealthProfile and declared allergies (UserAllergy, REQ-NFR-03).
+ * Empty form fields arrive as null and clear the stored value instead of becoming 0.
+ */
 export async function updateMe(userId, input = {}) {
     const hp = input.health_profile ?? input.healthProfile ?? input;
     const fullName = input.full_name ?? input.fullName;
-    const dietTypeId = hp.diet_type_id !== undefined ? hp.diet_type_id : hp.dietTypeId;
-    const healthGoal = hp.health_goal !== undefined ? hp.health_goal : hp.healthGoal;
-    const height = hp.height !== undefined ? Number(hp.height) : undefined;
-    const weight = hp.weight !== undefined ? Number(hp.weight) : undefined;
-    const dob = hp.dob !== undefined ? (hp.dob ? new Date(hp.dob) : null) : undefined;
-    const gender = hp.gender;
+    const rawDietTypeId = hp.diet_type_id !== undefined ? hp.diet_type_id : hp.dietTypeId;
+    const dietTypeId = optionalNumber(rawDietTypeId, 'Kiểu ăn chay', { min: 1, max: 32767 });
+    const healthGoal = optionalText(hp.health_goal !== undefined ? hp.health_goal : hp.healthGoal, 255);
+    const height = optionalNumber(hp.height, 'Chiều cao (cm)', { min: 50, max: 300 });
+    const weight = optionalNumber(hp.weight, 'Cân nặng (kg)', { min: 20, max: 500 });
+    const gender = optionalText(hp.gender, 20);
+    let dob;
+    if (hp.dob !== undefined) {
+        dob = hp.dob ? new Date(hp.dob) : null;
+        if (dob && (Number.isNaN(dob.getTime()) || dob > new Date())) {
+            throw new AppError('Ngày sinh không hợp lệ.', 400);
+        }
+    }
+    const allergyInput = input.allergy_ids ?? input.allergyIds;
+    let allergyIds;
+    if (allergyInput !== undefined) {
+        if (!Array.isArray(allergyInput)) {
+            throw new AppError('Danh sách dị ứng không hợp lệ.', 400);
+        }
+        allergyIds = [...new Set(allergyInput.map(Number))];
+        if (allergyIds.some((id) => !Number.isInteger(id) || id <= 0)) {
+            throw new AppError('Danh sách dị ứng không hợp lệ.', 400);
+        }
+    }
+    if (dietTypeId) {
+        const dietType = await prisma.dietType.findUnique({
+            where: { diet_type_id: dietTypeId },
+            select: { diet_type_id: true },
+        });
+        if (!dietType)
+            throw new AppError('Kiểu ăn chay không tồn tại.', 400);
+    }
 
     if (typeof fullName === 'string' && fullName.trim()) {
         await prisma.user.update({
             where: { user_id: userId },
-            data: { full_name: fullName.trim() },
+            data: { full_name: fullName.trim().slice(0, 255) },
         });
     }
 
-    const hasProfileFields = [dietTypeId, healthGoal, height, weight, dob, gender].some(
-        (v) => v !== undefined,
-    );
+    const updateData = {
+        ...(dietTypeId !== undefined ? { diet_type_id: dietTypeId } : {}),
+        ...(healthGoal !== undefined ? { health_goal: healthGoal } : {}),
+        ...(height !== undefined ? { height } : {}),
+        ...(weight !== undefined ? { weight } : {}),
+        ...(dob !== undefined ? { dob } : {}),
+        ...(gender !== undefined ? { gender } : {}),
+    };
 
-    if (hasProfileFields) {
-        const updateData = {
-            ...(dietTypeId !== undefined ? { diet_type_id: dietTypeId === null ? null : Number(dietTypeId) } : {}),
-            ...(healthGoal !== undefined ? { health_goal: healthGoal } : {}),
-            ...(height !== undefined && !Number.isNaN(height) ? { height } : {}),
-            ...(weight !== undefined && !Number.isNaN(weight) ? { weight } : {}),
-            ...(dob !== undefined ? { dob } : {}),
-            ...(gender !== undefined ? { gender } : {}),
-        };
-        await prisma.healthProfile.upsert({
+    if (Object.keys(updateData).length > 0) {
+        const previous = await prisma.healthProfile.findUnique({
             where: { user_id: userId },
-            create: {
-                user_id: userId,
-                ...updateData,
-            },
+            select: { weight: true },
+        });
+        const profile = await prisma.healthProfile.upsert({
+            where: { user_id: userId },
+            create: { user_id: userId, ...updateData },
             update: updateData,
         });
+        // Keep the weight / BMI timeline in sync when the profile weight changes.
+        if (weight && weight !== previous?.weight) {
+            await prisma.healthHistory.create({
+                data: { user_id: userId, weight, bmi: bmiOf(profile.height, weight) },
+            });
+        }
+    }
+
+    if (allergyIds !== undefined) {
+        const known = await prisma.ingredient.findMany({
+            where: { ingredient_id: { in: allergyIds } },
+            select: { ingredient_id: true },
+        });
+        await prisma.$transaction([
+            prisma.userAllergy.deleteMany({ where: { user_id: userId } }),
+            prisma.userAllergy.createMany({
+                data: known.map(({ ingredient_id }) => ({ user_id: userId, ingredient_id })),
+                skipDuplicates: true,
+            }),
+        ]);
     }
 
     return getMe(userId);
 }
-export async function forgotPassword(input) {
-    const normalizedEmail = input.email.toLowerCase();
-    const user = await prisma.user.findUnique({
-        where: { email: normalizedEmail },
-        select: { user_id: true, tokenVersion: true, status: true, deleted_at: true },
+function bmiOf(heightCm, weightKg) {
+    if (!heightCm || !weightKg)
+        return null;
+    const heightM = heightCm / 100;
+    return Number((weightKg / (heightM * heightM)).toFixed(1));
+}
+/** Records today's weight, updates the HealthProfile and returns the new BMI (REQ-USR-04). */
+export async function recordWeight(userId, input) {
+    const profile = await prisma.healthProfile.upsert({
+        where: { user_id: userId },
+        create: { user_id: userId, weight: input.weight },
+        update: { weight: input.weight },
     });
-    // Always return a generic message to avoid user enumeration
-    if (!user || user.deleted_at || user.status !== 'ACTIVE') {
-        return {
-            message: 'If the email exists, a password reset token has been generated.',
-        };
-    }
-    const rawToken = crypto.randomBytes(32).toString('hex');
-    const tokenHash = hashToken(rawToken);
-    const expiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MS);
-    await prisma.passwordResetToken.create({
+    const bmi = bmiOf(profile.height, input.weight);
+    const record = await prisma.healthHistory.create({
         data: {
-            userId: user.user_id,
-            tokenHash,
-            tokenVersion: user.tokenVersion,
-            expiresAt,
+            user_id: userId,
+            weight: input.weight,
+            bmi,
+            ...(input.recordedDate ? { recorded_date: new Date(input.recordedDate) } : {}),
         },
     });
-    return {
-        message: 'If the email exists, a password reset token has been generated.',
-        // Returned in non-production for local testing/demo without SMTP
-        ...(env.NODE_ENV !== 'production' ? { resetToken: rawToken, expiresAt } : {}),
+    return { record, bmi, profile };
+}
+export async function getHealthHistory(userId, { limit }) {
+    const histories = await prisma.healthHistory.findMany({
+        where: { user_id: userId },
+        orderBy: [{ recorded_date: 'desc' }, { history_id: 'desc' }],
+        take: limit,
+    });
+    return { histories };
+}
+/** Changes the password of a signed-in user and rotates the session tokens. */
+export async function changePassword(userId, input) {
+    const user = await prisma.user.findUnique({
+        where: { user_id: userId },
+        select: { user_id: true, password_hash: true },
+    });
+    if (!user)
+        throw new AppError('User not found', 404);
+    if (!(await bcrypt.compare(input.currentPassword, user.password_hash))) {
+        throw new AppError('Mật khẩu hiện tại không chính xác.', 400, { code: 'CURRENT_PASSWORD_INVALID' });
+    }
+    if (input.currentPassword === input.newPassword) {
+        throw new AppError('Mật khẩu mới phải khác mật khẩu hiện tại.', 400);
+    }
+    // Bumping tokenVersion signs out every other device; this one gets fresh tokens.
+    const updated = await prisma.user.update({
+        where: { user_id: userId },
+        data: {
+            password_hash: await bcrypt.hash(input.newPassword, 10),
+            tokenVersion: { increment: 1 },
+        },
+        select: { user_id: true, role: true, tokenVersion: true },
+    });
+    const tokens = signTokens({
+        userId: updated.user_id,
+        role: updated.role,
+        tokenVersion: updated.tokenVersion,
+    });
+    return { token: tokens.accessToken, accessToken: tokens.accessToken, refreshToken: tokens.refreshToken };
+}
+const OTP_TTL_SECONDS = 10 * 60;
+const OTP_RESEND_SECONDS = 60;
+const OTP_MAX_ATTEMPTS = 5;
+const FORGOT_PASSWORD_MESSAGE = 'Nếu email đã đăng ký, mã OTP đặt lại mật khẩu đã được gửi.';
+/**
+ * Step 1 of password recovery: issue a 6-digit OTP (stored hashed).
+ * The answer is the same whether or not the email exists, to avoid user enumeration.
+ * No mail service is configured yet, so outside production the OTP is logged
+ * and returned as `devOtp` for local testing / demo.
+ */
+export async function forgotPassword(input) {
+    const normalizedEmail = input.email.toLowerCase();
+    const response = {
+        message: FORGOT_PASSWORD_MESSAGE,
+        expiresInSeconds: OTP_TTL_SECONDS,
+        resendAfterSeconds: OTP_RESEND_SECONDS,
     };
+    const user = await prisma.user.findUnique({
+        where: { email: normalizedEmail },
+        select: { user_id: true, tokenVersion: true, status: true, deleted_at: true, passwordResetOtp: true },
+    });
+    if (!user || user.deleted_at || user.status !== 'ACTIVE') {
+        return response;
+    }
+    const now = Date.now();
+    const last = user.passwordResetOtp;
+    if (last && !last.consumedAt && now - last.lastSentAt.getTime() < OTP_RESEND_SECONDS * 1000) {
+        // Too soon to resend: keep the previous OTP valid and answer generically.
+        return response;
+    }
+    const otp = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+    const otpData = {
+        otpHash: hashToken(`${user.user_id}:${otp}`),
+        tokenVersion: user.tokenVersion,
+        attempts: 0,
+        expiresAt: new Date(now + OTP_TTL_SECONDS * 1000),
+        lastSentAt: new Date(now),
+        consumedAt: null,
+    };
+    await prisma.passwordResetOtp.upsert({
+        where: { userId: user.user_id },
+        create: { userId: user.user_id, ...otpData },
+        update: otpData,
+    });
+    if (env.NODE_ENV !== 'production') {
+        console.log(`[Auth] Password reset OTP for ${normalizedEmail}: ${otp}`);
+        return { ...response, message: `${FORGOT_PASSWORD_MESSAGE} (Môi trường thử nghiệm: mã OTP là ${otp})`, devOtp: otp };
+    }
+    return response;
+}
+/** Step 2 of password recovery: exchange a valid OTP for a one-time reset token. */
+export async function verifyPasswordResetOtp(input) {
+    const invalid = () => new AppError('Mã OTP không đúng hoặc đã hết hạn.', 400, { code: 'PASSWORD_RESET_OTP_INVALID' });
+    const user = await prisma.user.findUnique({
+        where: { email: input.email.toLowerCase() },
+        select: { user_id: true, tokenVersion: true, status: true, deleted_at: true, passwordResetOtp: true },
+    });
+    const record = user?.passwordResetOtp;
+    if (!user || user.deleted_at || user.status !== 'ACTIVE' || !record || record.consumedAt ||
+        record.expiresAt < new Date() || record.tokenVersion !== user.tokenVersion) {
+        throw invalid();
+    }
+    if (record.attempts >= OTP_MAX_ATTEMPTS) {
+        throw new AppError('Bạn đã nhập sai quá nhiều lần. Vui lòng yêu cầu mã OTP mới.', 429, { code: 'PASSWORD_RESET_OTP_LOCKED' });
+    }
+    if (record.otpHash !== hashToken(`${user.user_id}:${input.otp}`)) {
+        await prisma.passwordResetOtp.update({
+            where: { id: record.id },
+            data: { attempts: { increment: 1 } },
+        });
+        throw invalid();
+    }
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    await prisma.$transaction([
+        prisma.passwordResetOtp.update({ where: { id: record.id }, data: { consumedAt: new Date() } }),
+        prisma.passwordResetToken.create({
+            data: {
+                userId: user.user_id,
+                tokenHash: hashToken(rawToken),
+                tokenVersion: user.tokenVersion,
+                expiresAt: new Date(Date.now() + RESET_TOKEN_TTL_MS),
+            },
+        }),
+    ]);
+    return { token: rawToken, expiresInSeconds: RESET_TOKEN_TTL_MS / 1000 };
 }
 export async function resetPassword(input) {
     const tokenHash = hashToken(input.token);
@@ -279,7 +465,7 @@ export async function resetPassword(input) {
         record.user.deleted_at ||
         record.user.status !== 'ACTIVE' ||
         record.tokenVersion !== record.user.tokenVersion) {
-        throw new AppError('Invalid or expired password reset token', 400);
+        throw new AppError('Phiên đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.', 400, { code: 'PASSWORD_RESET_TOKEN_INVALID' });
     }
     const newHash = await bcrypt.hash(input.newPassword, 10);
     await prisma.$transaction([
