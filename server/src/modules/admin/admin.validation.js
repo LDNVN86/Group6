@@ -25,7 +25,8 @@ export const deleteQuerySchema = z.object({
 // --- 1. Members CRUD ---
 export const listMembersQuerySchema = paginationQuerySchema.extend({
     role: z.coerce.number().int().refine((v) => v === 1 || v === 2, 'Role must be 1 (ADMIN) or 2 (MEMBER)').optional(),
-    status: z.enum(['ACTIVE', 'SUSPENDED', 'BANNED', 'INACTIVE']).optional(),
+    search: z.string().trim().optional(),
+    status: z.enum(['ACTIVE', 'SUSPENDED', 'LOCKED', 'BANNED', 'INACTIVE', 'DELETED']).optional(),
     includeDeleted: z
         .enum(['true', 'false'])
         .optional()
@@ -36,7 +37,7 @@ export const createMemberSchema = z.object({
     email: z.string().trim().email().max(255),
     full_name: z.string().trim().min(2).max(255),
     role: z.coerce.number().int().refine((v) => v === 1 || v === 2, 'Role must be 1 or 2').default(2),
-    status: z.enum(['ACTIVE', 'SUSPENDED', 'BANNED', 'INACTIVE']).default('ACTIVE'),
+    status: z.enum(['ACTIVE', 'SUSPENDED', 'LOCKED', 'BANNED', 'INACTIVE']).default('ACTIVE'),
 });
 
 export const updateMemberSchema = z
@@ -44,12 +45,12 @@ export const updateMemberSchema = z
         email: z.string().trim().email().max(255).optional(),
         full_name: z.string().trim().min(2).max(255).optional(),
         role: z.coerce.number().int().refine((v) => v === 1 || v === 2, 'Role must be 1 or 2').optional(),
-        status: z.enum(['ACTIVE', 'SUSPENDED', 'BANNED', 'INACTIVE']).optional(),
+        status: z.enum(['ACTIVE', 'SUSPENDED', 'LOCKED', 'BANNED', 'INACTIVE']).optional(),
     })
     .refine((data) => Object.keys(data).length > 0, { message: 'At least one field is required' });
 
 export const updateMemberStatusSchema = z.object({
-    status: z.enum(['ACTIVE', 'SUSPENDED', 'BANNED', 'INACTIVE']),
+    status: z.enum(['ACTIVE', 'SUSPENDED', 'LOCKED', 'BANNED', 'INACTIVE']),
 });
 
 export const listFilteredMembersQuerySchema = z.object({
@@ -58,7 +59,7 @@ export const listFilteredMembersQuerySchema = z.object({
     email: z.string().trim().optional(),
     full_name: z.string().trim().optional(),
     role: z.coerce.number().int().refine((v) => v === 1 || v === 2, 'Role must be 1 (ADMIN) or 2 (MEMBER)').optional(),
-    status: z.enum(['ACTIVE', 'SUSPENDED', 'BANNED', 'INACTIVE']).optional(),
+    status: z.enum(['ACTIVE', 'SUSPENDED', 'LOCKED', 'BANNED', 'INACTIVE']).optional(),
     includeDeleted: z
         .enum(['true', 'false'])
         .optional()
@@ -68,7 +69,8 @@ export const listFilteredMembersQuerySchema = z.object({
 // --- 2. Posts (Blogs & Videos) CRUD ---
 export const listAdminPostsQuerySchema = paginationQuerySchema.extend({
     type: z.enum(['BLOG', 'VIDEO']).optional(),
-    status: z.enum(['PUBLISHED', 'PENDING', 'HIDDEN', 'FLAGGED', 'REJECTED']).optional(),
+    status: z.enum(['PUBLISHED', 'PENDING', 'HIDDEN', 'FLAGGED', 'REJECTED', 'DELETED']).optional(),
+    search: z.string().trim().optional(),
     author_id: z.coerce.number().int().positive().optional(),
     category_id: z.coerce.number().int().positive().optional(),
     includeDeleted: z
@@ -134,6 +136,7 @@ export const listAdminCommentsQuerySchema = paginationQuerySchema.extend({
     post_id: z.coerce.number().int().positive().optional(),
     user_id: z.coerce.number().int().positive().optional(),
     status: z.enum(['ACTIVE', 'HIDDEN', 'FLAGGED', 'DELETED']).optional(),
+    search: z.string().trim().optional(),
     is_flagged_by_ai: z
         .enum(['true', 'false'])
         .optional()

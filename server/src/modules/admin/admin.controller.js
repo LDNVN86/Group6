@@ -18,6 +18,9 @@ import {
     listAiGenerationsQuerySchema,
     listAiLogsQuerySchema,
     listCategoriesQuerySchema,
+    listFilteredCommentsQuerySchema,
+    listFilteredMembersQuerySchema,
+    listFilteredPostsQuerySchema,
     listMembersQuerySchema,
     listModerationQuerySchema,
     listReportsQuerySchema,
@@ -57,14 +60,23 @@ export async function getDashboardHandler(_req, res, next) {
     }
 }
 
-export async function resetMockDataHandler(_req, res, next) {
+export async function getSystemHealthHandler(_req, res, next) {
     try {
-        const data = await adminService.resetAllMockData();
-        return sendSuccess(res, data, 'Admin mock store reset to initial seed data');
+        const data = await adminService.getSystemHealth();
+        return sendSuccess(res, data, 'Fetched system health successfully');
     } catch (err) {
         return next(err);
     }
 }
+
+// export async function resetMockDataHandler(_req, res, next) {
+//     try {
+//         const data = await adminService.resetAllMockData();
+//         return sendSuccess(res, data, 'Admin mock store reset to initial seed data');
+//     } catch (err) {
+//         return next(err);
+//     }
+// }
 
 // --- 1. Members CRUD ---
 export async function listMembersHandler(req, res, next) {
@@ -146,6 +158,16 @@ export async function deleteMemberHandler(req, res, next) {
         const { hard } = deleteQuerySchema.parse(req.query);
         const data = await adminService.deleteMember(id, hard, req.user?.userId);
         return sendSuccess(res, data, 'Member deleted successfully');
+    } catch (err) {
+        return next(err);
+    }
+}
+
+export async function restoreMemberHandler(req, res, next) {
+    try {
+        const { id } = intIdParamSchema.parse(req.params);
+        const data = await adminService.restoreMember(id);
+        return sendSuccess(res, data, 'Member restored successfully');
     } catch (err) {
         return next(err);
     }
@@ -449,6 +471,15 @@ export async function deleteModerationJobHandler(req, res, next) {
         const { id } = stringIdParamSchema.parse(req.params);
         const data = await adminService.deleteModerationJob(id);
         return sendSuccess(res, data, 'AI moderation job deleted successfully');
+    } catch (err) {
+        return next(err);
+    }
+}
+
+export async function interveneAiHandler(req, res, next) {
+    try {
+        const data = await adminService.interveneAi(req.body ?? {});
+        return sendSuccess(res, data, 'AI intervention recorded successfully');
     } catch (err) {
         return next(err);
     }
