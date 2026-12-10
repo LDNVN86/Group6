@@ -16,6 +16,9 @@ out/
 .env.local
 .env.*.local
 
+# User-uploaded media (REQ-NFR-04)
+server/uploads/
+
 # Logs & OS / IDE files
 *.log
 .DS_Store

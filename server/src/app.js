@@ -31,6 +31,7 @@ import {
 import nutritionRouter from './modules/nutrition/nutrition.routes.js';
 import postsRouter from './modules/posts/posts.routes.js';
 import restaurantsRouter from './modules/restaurants/restaurants.routes.js';
+import { createUploadRouter, createUploadsStatic } from './modules/uploads/uploads.routes.js';
 import usersRouter from './modules/users/users.routes.js';
 import workspaceRouter from './modules/workspace/workspace.routes.js';
 import { sendError, sendSuccess } from './utils/response.js';
@@ -63,6 +64,8 @@ function createApiRouter() {
   api.use('/posts', postsRouter);
   api.use('/restaurants', restaurantsRouter);
   api.use('/workspace', workspaceRouter);
+  api.use('/upload', createUploadRouter());
+  api.use('/uploads', createUploadsStatic());
   api.use('/', interactionsRouter);
 
   // Exact api-spec.md top-level aliases

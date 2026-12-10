@@ -17,7 +17,8 @@ export async function uploadPostMedia(files, onUploadProgress) {
   files.forEach((file) => formData.append('files', file));
 
   const response = await apiClient.post('/upload/post-media', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
+    // Để trình duyệt tự đặt Content-Type kèm boundary của multipart.
+    headers: { 'Content-Type': undefined },
     onUploadProgress,
     timeout: UPLOAD_TIMEOUT_MS,
   });

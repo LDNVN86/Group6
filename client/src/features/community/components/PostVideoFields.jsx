@@ -1,5 +1,6 @@
 // client/src/features/community/components/PostVideoFields.jsx
 import { Form, Row, Col } from 'react-bootstrap';
+import { IMAGE_ACCEPT, VIDEO_ACCEPT } from '../../../utils/postAttachments.js';
 
 export default function PostVideoFields({
   composer,
@@ -24,13 +25,13 @@ export default function PostVideoFields({
         <Form.Control.Feedback type="invalid">{errors.videoUrl?.message}</Form.Control.Feedback>
         <div className="d-flex align-items-center justify-content-between mt-1">
           <Form.Text className="text-muted small">
-            Hỗ trợ link YouTube (tự động lấy ảnh bìa) hoặc file MP4 trực tiếp.
+            Hỗ trợ link YouTube (tự động lấy ảnh bìa) hoặc tệp MP4, WebM tối đa 50 MB.
           </Form.Text>
           <label className="btn btn-outline-secondary btn-sm rounded-3 py-0 px-2 mt-1 cursor-pointer">
             <i className="bi bi-upload me-1" /> Tải video từ máy
             <input
               type="file"
-              accept="video/mp4,video/webm,video/ogg"
+              accept={VIDEO_ACCEPT}
               hidden
               onChange={composer.uploadDirectVideo}
               disabled={composer.busy}
@@ -55,7 +56,7 @@ export default function PostVideoFields({
             <i className="bi bi-image me-1" /> Tải ảnh bìa lên
             <input
               type="file"
-              accept="image/*"
+              accept={IMAGE_ACCEPT}
               hidden
               onChange={composer.uploadThumbnail}
               disabled={composer.busy}
