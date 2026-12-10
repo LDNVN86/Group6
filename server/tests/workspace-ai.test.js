@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { bmiCategoryOf, matchesAnyTerm, normalizeText, targetDailyCalories } from '../src/modules/ai/ai.mealPlanner.js';
 import { aiChatSchema, weeklyMealPlanSchema } from '../src/modules/ai/ai.validation.js';
 import { nextQuotaReset } from '../src/middleware/guestQuota.middleware.js';
-import { weekRangeOf } from '../src/modules/workspace/workspace.service.js';
+import { splitPortion, suggestedTargets, weekRangeOf } from '../src/modules/workspace/workspace.service.js';
 import { diaryEntrySchema, suggestRestaurantSchema } from '../src/modules/workspace/workspace.validation.js';
 
 describe('AI meal planner helpers (REQ-USR-04, REQ-NFR-03)', () => {
@@ -50,6 +50,17 @@ describe('Workspace journal helpers', () => {
     assert.deepEqual(iso(weekRangeOf('2026-12-10')), ['2026-12-07', '2026-12-13']);
     assert.deepEqual(iso(weekRangeOf('2026-12-07')), ['2026-12-07', '2026-12-13']);
     assert.deepEqual(iso(weekRangeOf('2026-12-13')), ['2026-12-07', '2026-12-13']);
+  });
+
+  it('suggests daily targets from the health profile and splits AI portions', () => {
+    const profile = { height: 170, weight: 65, gender: 'MALE', dob: new Date('2000-01-01'), health_goal: 'Giữ cân' };
+    const targets = suggestedTargets(profile, new Date('2026-12-11'));
+    assert.equal(targets.calorieGoal, 2183);
+    assert.deepEqual(targets.macroGoals, { protein: 82, carbs: 300, fat: 73, fiber: 31 });
+    assert.equal(suggestedTargets({ height: null, weight: 65 }), null);
+    assert.ok(suggestedTargets({ ...profile, health_goal: 'Giảm cân' }, new Date('2026-12-11')).calorieGoal < 2183);
+    assert.deepEqual(splitPortion('Phở Chay (1,5 phần)'), { name: 'Phở Chay', serving: '1,5 phần' });
+    assert.deepEqual(splitPortion('Chuối và hạt điều rang'), { name: 'Chuối và hạt điều rang', serving: '1 phần' });
   });
 
   it('validates diary entries and restaurant proposals', () => {

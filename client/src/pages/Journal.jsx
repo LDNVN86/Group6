@@ -415,7 +415,9 @@ export default function Journal() {
                                         <span>
                                             Mục tiêu: {number(profile.calorieGoal)} kcal
                                             <strong>
-                                                {remaining >= 0 ? `Còn ${number(remaining)}` : `Vượt ${number(-remaining)}`} kcal
+                                                {!profile.calorieGoal
+                                                    ? 'Chưa đặt mục tiêu'
+                                                    : `${remaining >= 0 ? `Còn ${number(remaining)}` : `Vượt ${number(-remaining)}`} kcal`}
                                             </strong>
                                         </span>
                                     </div>

@@ -1,5 +1,6 @@
 import { prisma } from '../../config/prisma.js';
 import { AppError } from '../../middleware/error.middleware.js';
+import { normalizeText, targetDailyCalories } from '../ai/ai.mealPlanner.js';
 import * as categoriesService from '../categories/categories.service.js';
 
 /**
@@ -27,6 +28,41 @@ const postInclude = {
 };
 
 const dateKey = (date) => date.toISOString().slice(0, 10);
+
+/**
+ * Daily targets suggested from the health profile for members who have not set their own yet,
+ * so the journal never compares meals against a 0 kcal goal.
+ */
+export function suggestedTargets(profile, now = new Date()) {
+  if (!profile?.height || !profile?.weight) return null;
+  const goalText = normalizeText(profile.health_goal);
+  const goal = /giam|lose|loss/.test(goalText) ? 'weight_loss' : /tang|gain|muscle/.test(goalText) ? 'muscle_gain' : 'maintenance';
+  const age = profile.dob ? Math.floor((now - new Date(profile.dob)) / (365.25 * 86400000)) : 30;
+  const calorieGoal = targetDailyCalories({
+    heightCm: profile.height,
+    weightKg: profile.weight,
+    age: age >= 10 && age <= 120 ? age : 30,
+    gender: { MALE: 'male', FEMALE: 'female' }[profile.gender],
+    activityLevel: 'light',
+    goal,
+  });
+  return {
+    calorieGoal,
+    // 15% protein, 55% carbohydrate, 30% fat of daily energy; 14 g fibre per 1000 kcal
+    macroGoals: {
+      protein: Math.round((calorieGoal * 0.15) / 4),
+      carbs: Math.round((calorieGoal * 0.55) / 4),
+      fat: Math.round((calorieGoal * 0.3) / 9),
+      fiber: Math.round((calorieGoal / 1000) * 14),
+    },
+  };
+}
+
+/** "Phở chay (1,5 phần)" -> { name: "Phở chay", serving: "1,5 phần" } */
+export function splitPortion(label = '') {
+  const match = /^(.*?)\s*\(([\d.,]+ phần)\)$/.exec(label);
+  return match ? { name: match[1], serving: match[2] } : { name: label, serving: '1 phần' };
+}
 
 /** ISO week (Monday -> Sunday) containing `YYYY-MM-DD`, in UTC like the @db.Date columns. */
 export function weekRangeOf(dateString) {
@@ -278,6 +314,7 @@ export async function getJournal(userId) {
     prisma.mealPlan.findMany({ where: { user_id: userId }, include: { details: true } }),
   ]);
 
+  const suggested = preferences?.calorie_goal ? null : suggestedTargets(profile);
   const journal = {
     profile: profile
       ? {
@@ -287,9 +324,10 @@ export async function getJournal(userId) {
           gender: profile.gender,
           diet_type_id: profile.diet_type_id,
           health_goal: profile.health_goal,
-          calorieGoal: preferences?.calorie_goal || 0,
+          calorieGoal: preferences?.calorie_goal || suggested?.calorieGoal || 0,
+          calorieGoalSuggested: Boolean(suggested),
           goal: preferences?.goal || profile.health_goal || 'Theo dõi',
-          macroGoals: {
+          macroGoals: suggested?.macroGoals ?? {
             protein: preferences?.protein_goal || 0,
             carbs: preferences?.carbs_goal || 0,
             fat: preferences?.fat_goal || 0,
@@ -442,9 +480,11 @@ export async function setMealPlan(userId, { date, group, recipe_id: recipeId }) 
 function diaryFromPlanDetail(detail) {
   // AI-applied meals carry their own name, portion and macros; keep the recipe link when there is one.
   if (!detail.recipe || detail.custom_food_name) {
+    const { name, serving } = splitPortion(detail.custom_food_name ?? '');
     return {
+      serving,
       diary: {
-        custom_food_name: detail.custom_food_name,
+        custom_food_name: name,
         calories: detail.calories ?? 0,
         ...(detail.recipe ? { recipe_id: detail.recipe.recipe_id } : {}),
       },
@@ -487,14 +527,14 @@ export async function recordPlanToDiary(userId, { date }) {
     if (!meals.size) throw new AppError('Ngày này chưa có món trong kế hoạch.', 400);
 
     for (const [mealType, detail] of meals) {
-      const { diary, nutrients } = diaryFromPlanDetail(detail);
+      const { diary, nutrients, serving = '1 phần' } = diaryFromPlanDetail(detail);
       await tx.foodDiary.create({
         data: {
           user_id: userId,
           consumed_date: day,
           meal_type: mealType,
           ...diary,
-          nutrients: { create: { serving: '1 phần', ...nutrients } },
+          nutrients: { create: { serving, ...nutrients } },
         },
       });
     }
