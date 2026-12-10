@@ -7,6 +7,7 @@ import ContentDialog from '../components/common/ContentDialog.jsx';
 import RecipeImage from '../components/common/RecipeImage.jsx';
 import RecipeInstructions from '../components/common/RecipeInstructions.jsx';
 import { formatIngredientDisplay, calculateTotalCalories } from '../utils/recipeCalculator.js';
+import RelatedContent, { recipeKeyword } from '../features/recipes/components/RelatedContent.jsx';
 
 /**
  * Calculate calories for a recipe ingredient based on unit and quantity
@@ -109,6 +110,7 @@ export default function Recipes() {
                     </div>
                 </section>
                 <p className="cx-sample-note">Tìm thấy {filtered.length} món.</p>
+                <RelatedContent keyword={query} title="Video & bài viết liên quan đến từ khóa" />
                 <div className="row g-4">
                     {filtered.map((recipe) => {
                         const totalCalories = calculateTotalCalories(recipe, liquidDensities);
@@ -229,6 +231,7 @@ export default function Recipes() {
 
                     <h3 className="h6 fw-bold mt-4">Cách chế biến</h3>
                     <RecipeInstructions instructions={selectedRecipe.instructions} />
+                    <RelatedContent keyword={recipeKeyword(selectedRecipe.recipe_name)} />
                 </ContentDialog>
             )}
         </main>
