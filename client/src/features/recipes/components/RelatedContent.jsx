@@ -32,7 +32,7 @@ export default function RelatedContent({ keyword, title = 'Video & bài viết l
   const items = result.term === term ? [...result.videos, ...result.blogs] : [];
   if (!items.length) return null;
   return (
-    <section className="mt-4" aria-label={title}>
+    <section className="mt-4 mb-4" aria-label={title}>
       <h3 className="h6 fw-bold">{title}</h3>
       <ul className="list-unstyled d-grid gap-2 mb-0">
         {items.map((item) => (
