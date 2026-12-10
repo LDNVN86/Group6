@@ -33,13 +33,129 @@ function cleanParams(params = {}) {
   );
 }
 
-function moderationSummary(job) {
+const AI_OVERRIDE_STORAGE_KEY = 'chayxanh-admin-ai-model-overrides';
+
+function readAiModelOverrides() {
+  try {
+    return JSON.parse(localStorage.getItem(AI_OVERRIDE_STORAGE_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function writeAiModelOverride(modelKey, enabled) {
+  try {
+    const current = readAiModelOverrides();
+    current[modelKey] = { enabled: Boolean(enabled), updatedAt: new Date().toISOString() };
+    localStorage.setItem(AI_OVERRIDE_STORAGE_KEY, JSON.stringify(current));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function inferModelMeta(modelName = '') {
+  const lower = String(modelName).toLowerCase();
+  if (lower.includes('moderat') || lower.includes('guard')) {
+    return { type: 'Kiểm duyệt nội dung (Moderation)', provider: 'ChayXanh Guard' };
+  }
+  if (lower.includes('rec') || lower.includes('suggest')) {
+    return { type: 'Gợi ý món ăn & quán chay (Recommendation)', provider: 'ChayXanh Rec Engine' };
+  }
+  if (lower.includes('vision') || lower.includes('scan')) {
+    return { type: 'Nhận diện nguyên liệu (Vision)', provider: 'Google Gemini Vision' };
+  }
+  if (lower.includes('planner') || lower.includes('meal')) {
+    return { type: 'Lập thực đơn cá nhân hóa (Meal Planner)', provider: 'Google Gemini' };
+  }
+  return { type: 'Trợ lý dinh dưỡng (Chatbot)', provider: lower.includes('deepseek') ? 'DeepSeek AI' : 'Google Gemini' };
+}
+
+function normalizeAiModel(model, overrides = {}) {
+  const key = model.key || model.id || model.modelName || model.name;
+  const totalCalls = model.totalCalls ?? model.totalRequests ?? 0;
+  const successCount = model.successCount ?? 0;
+  const errorCount = model.errorCount ?? Math.max(0, totalCalls - successCount);
+  const successRate =
+    model.successRate ?? (totalCalls > 0 ? Math.round((successCount / totalCalls) * 100) : null);
+  const override = overrides[key];
+  const enabled = override !== undefined ? override.enabled : model.enabled !== false;
+  const inferred = inferModelMeta(model.modelName || model.name || key);
+
+  let status = 'UNKNOWN';
+  if (!enabled) {
+    status = 'DISABLED';
+  } else if (totalCalls > 0) {
+    status = successRate >= 80 ? 'HEALTHY' : 'DEGRADED';
+  }
+
   return {
+    ...model,
+    id: model.id || key,
+    key,
+    name: model.name || model.modelName || key,
+    modelName: model.modelName || model.name || key,
+    type: model.type || inferred.type,
+    provider: model.provider || inferred.provider,
+    totalCalls,
+    successCount,
+    errorCount,
+    successRate,
+    enabled,
+    status,
+  };
+}
+
+function normalizeAiLog(log) {
+  const logId = log.logId ?? log.log_id;
+  const modelName = log.modelName ?? log.model_name ?? '';
+  const errorFeedback = log.errorFeedback ?? log.error_feedback ?? null;
+  const createdAt = log.createdAt ?? log.created_at ?? null;
+  return {
+    ...log,
+    logId,
+    log_id: logId,
+    modelName,
+    model_name: modelName,
+    errorFeedback,
+    error_feedback: errorFeedback,
+    createdAt,
+    created_at: createdAt,
+  };
+}
+
+function moderationSummary(job) {
+  const result = job.result && typeof job.result === 'object' ? job.result : {};
+  const reasons = Array.isArray(result.reasons)
+    ? result.reasons
+    : result.reason
+      ? [result.reason]
+      : [];
+  const categories = Array.isArray(result.categories) ? result.categories : [];
+  const severity = result.severity ?? (result.flagged ? 'MEDIUM' : 'LOW');
+  const confidence = typeof result.confidence === 'number' ? result.confidence : null;
+
+  return {
+    jobId: job.id,
     status: job.status,
-    result: job.result,
+    reviewStatus: job.reviewStatus ?? result.review?.status ?? 'PENDING_REVIEW',
+    reviewedNote: job.reviewedNote ?? result.review?.note ?? null,
+    reviewedAt: job.reviewedAt ?? result.review?.reviewedAt ?? null,
+    createdAt: job.createdAt ?? null,
     applied: job.applied,
     errorMessage: job.errorMessage,
     contentVersion: job.contentVersion,
+    severity,
+    confidence,
+    categories,
+    reasons,
+    result: {
+      ...result,
+      reason: result.reason || reasons.join(' · ') || null,
+      reasons,
+      categories,
+      severity,
+      confidence,
+    },
   };
 }
 
@@ -169,60 +285,115 @@ export const adminService = {
   updateCategory: (categoryId, data) => apiClient.patch(`/admin/categories/${categoryId}`, data),
   deleteCategory: (categoryId) => apiClient.delete(`/admin/categories/${categoryId}`),
 
-  // FE-05: Kiểm duyệt nội dung gắn cờ AI
-  getAiFlaggedContent: async (signal) => {
-    const jobs = await fetchModerationJobs({ reviewStatus: 'PENDING_REVIEW', signal });
+  // FE-05: Kiểm duyệt nội dung gắn cờ AI (REQ-ADM-05)
+  getAiFlaggedContent: async (signal, { reviewStatus = 'PENDING_REVIEW', severity = '', search = '' } = {}) => {
+    const jobs = await fetchModerationJobs({
+      ...cleanParams({ reviewStatus, severity, search }),
+      signal,
+    });
     const posts = jobs
       .filter((job) => job.postId)
-      .map((job) => ({
-        post_id: job.postId,
-        post_type: job.post?.post_type ?? 'BLOG',
-        blog: { title: job.post?.title ?? job.title ?? '', content: job.content },
-        video: null,
-        author: job.user,
-        moderationVersion: job.contentVersion,
-        moderation: moderationSummary(job),
-      }));
+      .map((job) => {
+        const postType = job.post?.post_type ?? 'BLOG';
+        const title = job.post?.title ?? job.title ?? '';
+        return {
+          jobId: job.id,
+          post_id: job.postId,
+          post_type: postType,
+          blog: postType === 'BLOG' ? { title, content: job.content } : null,
+          video: postType === 'VIDEO' ? { title, transcript: job.content } : null,
+          author: job.user,
+          moderationVersion: job.contentVersion,
+          createdAt: job.createdAt,
+          moderation: moderationSummary(job),
+        };
+      });
     const comments = jobs
       .filter((job) => job.commentId)
       .map((job) => ({
+        jobId: job.id,
         comment_id: job.commentId,
         content: job.content,
         user: job.user,
         post: { blog: { title: job.post?.title ?? '' } },
         moderationVersion: job.contentVersion,
+        createdAt: job.createdAt,
         moderation: moderationSummary(job),
       }));
     return { data: { posts, comments, totalFlagged: posts.length + comments.length } };
   },
 
-  resolveAiFlaggedItem: async ({ entityType, entityId, action, contentVersion }) => {
-    const jobs = await fetchModerationJobs();
-    const job = jobs.find(
-      (item) =>
-        (entityType === 'POST' ? item.postId : item.commentId) === entityId &&
-        (contentVersion === undefined || item.contentVersion === contentVersion),
-    );
-    if (!job) throw new Error('Không tìm thấy nội dung đang chờ kiểm duyệt.');
-    return apiClient.patch(`/admin/ai-moderation/${job.id}/review`, {
-      decision: action === 'APPROVE' ? 'APPROVE' : 'REMOVE',
-      note: null,
+  resolveAiFlaggedItem: async ({ jobId, entityType, entityId, action, contentVersion, notes = '' }) => {
+    let targetJobId = jobId;
+    if (!targetJobId) {
+      const jobs = await fetchModerationJobs();
+      const job = jobs.find(
+        (item) =>
+          (entityType === 'POST' ? item.postId : item.commentId) === entityId &&
+          (contentVersion === undefined || item.contentVersion === contentVersion),
+      );
+      if (!job) throw new Error('Không tìm thấy nội dung đang chờ kiểm duyệt.');
+      targetJobId = job.id;
+    }
+    const decision = action === 'APPROVE' ? 'APPROVE' : action === 'ESCALATE' ? 'ESCALATE' : 'REMOVE';
+    return apiClient.patch(`/admin/ai-moderation/${targetJobId}/review`, {
+      decision,
+      note: notes?.trim() || null,
     });
   },
 
-  // FE-06 & FE-07: Giám sát AI models, logs và metrics
-  getAiModels: async () => ({ data: (await apiClient.get('/admin/ai-models'))?.data ?? [] }),
+  // FE-06 & FE-07: Giám sát AI models, logs, metrics & generations (REQ-ADM-04)
+  getAiModels: async () => {
+    const raw = (await apiClient.get('/admin/ai-models'))?.data ?? [];
+    const overrides = readAiModelOverrides();
+    return { data: raw.map((model) => normalizeAiModel(model, overrides)) };
+  },
+
+  toggleAiModel: async (model, enabled, note = '') => {
+    const key = model.key || model.id || model.modelName;
+    const modelName = model.modelName || model.name || key;
+    const overrideNote = note?.trim() || (enabled ? `Admin kích hoạt lại mô hình ${modelName}` : `Admin tạm vô hiệu hóa mô hình ${modelName}`);
+    try {
+      await apiClient.patch(`/admin/ai-models/${encodeURIComponent(key)}`, {
+        enabled: Boolean(enabled),
+        status: enabled ? 'ACTIVE' : 'PAUSED',
+        lastInterventionNote: overrideNote,
+      });
+    } catch (err) {
+      // Backend returns 501 if model configs are derived from AiLog; log manual override instead.
+      if (err?.status === 501 || err?.status === 404) {
+        await apiClient.post('/admin/ai/intervene', {
+          modelName,
+          action: enabled ? 'ADMIN_ENABLE_MODEL' : 'ADMIN_DISABLE_MODEL',
+          note: overrideNote,
+        });
+      } else {
+        throw err;
+      }
+    }
+    writeAiModelOverride(key, enabled);
+    return { data: { key, enabled: Boolean(enabled) } };
+  },
 
   getAiLogs: async (params = {}) => {
     const { feature, ...rest } = params;
-    return page(
+    const paged = page(
       await apiClient.get('/admin/ai-monitor/logs', {
         params: cleanParams({ ...rest, ...(feature ? { action: feature } : {}) }),
       }),
     );
+    return {
+      ...paged,
+      data: paged.data.map(normalizeAiLog),
+    };
   },
 
   getAiMetrics: async () => ({ data: (await apiClient.get('/admin/ai-monitor/metrics'))?.data ?? {} }),
+
+  getAiGenerations: async (params = {}) =>
+    page(await apiClient.get('/admin/ai-generations', { params: cleanParams(params) })),
+
+  deleteAiGeneration: (id) => apiClient.delete(`/admin/ai-generations/${encodeURIComponent(id)}`),
 
   // FE-08: Can thiệp thủ công AI
   interveneAi: (data = {}) =>
