@@ -192,6 +192,48 @@ export async function getMe(userId) {
         },
     };
 }
+export async function updateMe(userId, input = {}) {
+    const hp = input.health_profile ?? input.healthProfile ?? input;
+    const fullName = input.full_name ?? input.fullName;
+    const dietTypeId = hp.diet_type_id !== undefined ? hp.diet_type_id : hp.dietTypeId;
+    const healthGoal = hp.health_goal !== undefined ? hp.health_goal : hp.healthGoal;
+    const height = hp.height !== undefined ? Number(hp.height) : undefined;
+    const weight = hp.weight !== undefined ? Number(hp.weight) : undefined;
+    const dob = hp.dob !== undefined ? (hp.dob ? new Date(hp.dob) : null) : undefined;
+    const gender = hp.gender;
+
+    if (typeof fullName === 'string' && fullName.trim()) {
+        await prisma.user.update({
+            where: { user_id: userId },
+            data: { full_name: fullName.trim() },
+        });
+    }
+
+    const hasProfileFields = [dietTypeId, healthGoal, height, weight, dob, gender].some(
+        (v) => v !== undefined,
+    );
+
+    if (hasProfileFields) {
+        const updateData = {
+            ...(dietTypeId !== undefined ? { diet_type_id: dietTypeId === null ? null : Number(dietTypeId) } : {}),
+            ...(healthGoal !== undefined ? { health_goal: healthGoal } : {}),
+            ...(height !== undefined && !Number.isNaN(height) ? { height } : {}),
+            ...(weight !== undefined && !Number.isNaN(weight) ? { weight } : {}),
+            ...(dob !== undefined ? { dob } : {}),
+            ...(gender !== undefined ? { gender } : {}),
+        };
+        await prisma.healthProfile.upsert({
+            where: { user_id: userId },
+            create: {
+                user_id: userId,
+                ...updateData,
+            },
+            update: updateData,
+        });
+    }
+
+    return getMe(userId);
+}
 export async function forgotPassword(input) {
     const normalizedEmail = input.email.toLowerCase();
     const user = await prisma.user.findUnique({

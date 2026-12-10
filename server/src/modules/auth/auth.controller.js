@@ -113,6 +113,17 @@ export async function meHandler(req, res, next) {
         return next(err);
     }
 }
+export async function updateMeHandler(req, res, next) {
+    try {
+        if (!req.user)
+            throw new AppError('Authentication required', 401);
+        const result = await authService.updateMe(req.user.userId, req.body);
+        return sendSuccess(res, result, 'Updated current user successfully');
+    }
+    catch (err) {
+        return next(err);
+    }
+}
 export async function forgotPasswordHandler(req, res, next) {
     try {
         const input = forgotPasswordSchema.parse(req.body);
