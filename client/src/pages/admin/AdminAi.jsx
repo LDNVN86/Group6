@@ -12,7 +12,7 @@ const GUEST_ID_PATTERN = /^guest:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}
 const FEATURES = [['', 'Tất cả chức năng'], ['chatbot', 'Chatbot'], ['mealPlanner', 'Thực đơn'], ['other', 'Khác']];
 const FEATURE_LABEL = { chatbot: 'Chatbot', mealPlanner: 'Thực đơn', other: 'Khác' };
 const LOG_STATUS = {
-  SUCCESS: ['text-bg-success', 'Thành công'], ERROR: ['text-bg-danger', 'Lỗi'],
+  SUCCESS: ['text-bg-success', 'Thành công'], ERROR: ['text-bg-danger', 'Lỗi'], FAILED: ['text-bg-danger', 'Lỗi'],
   RESOLVED_BY_ADMIN: ['text-bg-secondary', 'Đã xử lý'],
 };
 
@@ -79,7 +79,7 @@ function LogsTab() {
     <section aria-label="Nhật ký AI">
       <Range range={range} onChange={(value) => { setRange(value); setPage(1); }} />
       <div className="cx-admin-filters">
-        <select value={filters.status} onChange={pick('status')} aria-label="Trạng thái"><option value="">Mọi trạng thái</option>{Object.entries(LOG_STATUS).map(([status, [, label]]) => <option key={status} value={status}>{label}</option>)}</select>
+        <select value={filters.status} onChange={pick('status')} aria-label="Trạng thái"><option value="">Mọi trạng thái</option>{Object.entries(LOG_STATUS).filter(([status]) => status !== 'FAILED').map(([status, [, label]]) => <option key={status} value={status}>{label}</option>)}</select>
         <select value={filters.feature} onChange={pick('feature')} aria-label="Chức năng">{FEATURES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
         <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm trong hành động hoặc nội dung lỗi" aria-label="Tìm kiếm" />
         <button type="button" onClick={reload}>Làm mới</button>

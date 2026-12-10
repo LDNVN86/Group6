@@ -17,7 +17,9 @@ const DIET_LABEL = {
   lacto_ovo: 'chay có trứng và sữa (lacto-ovo)',
   buddhist: 'chay Phật giáo (kiêng ngũ vị tân)',
 };
-const FEATURE_ACTIONS = { chatbot: ['CHAT'], mealPlanner: ['MEAL_PLAN'] };
+const FEATURE_ACTIONS = { chatbot: ['CHAT', 'NUTRITION_CHAT'], mealPlanner: ['MEAL_PLAN', 'MEAL_PLAN_GENERATION'] };
+// Older log rows use FAILED where newer ones use ERROR; both count as errors.
+const ERROR_STATUSES = ['ERROR', 'FAILED'];
 
 /** Best-effort audit trail for the admin AI monitor (REQ-ADM-04); never breaks the user request. */
 export async function logAiUsage({ modelName, action, status = 'SUCCESS', errorFeedback = null }) {
@@ -226,7 +228,7 @@ function logWhere({ dateFrom, dateTo, status, feature, search }) {
   if (dateTo) createdAt.lte = new Date(`${dateTo}T23:59:59.999+07:00`);
   return {
     ...(dateFrom || dateTo ? { createdAt } : {}),
-    ...(status ? { status } : {}),
+    ...(status ? { status: ERROR_STATUSES.includes(status) ? { in: ERROR_STATUSES } : status } : {}),
     ...(feature ? { action: feature === 'other' ? { notIn: known } : { in: FEATURE_ACTIONS[feature] } } : {}),
     ...(search
       ? {
@@ -279,7 +281,7 @@ export async function getAiLogStats(query) {
     for (const entry of entries) {
       entry.total += 1;
       if (log.status === 'SUCCESS') entry.success += 1;
-      if (log.status === 'ERROR') entry.error += 1;
+      if (ERROR_STATUSES.includes(log.status)) entry.error += 1;
     }
   }
   const list = (group, field) =>
