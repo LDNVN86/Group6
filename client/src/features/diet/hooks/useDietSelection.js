@@ -26,7 +26,7 @@ export function useDietSelection(options) {
   const isStoredDiet = (selection) => (data?.diets || []).some((item) => item.diet_type_id === selection.diet_type_id);
   const [pickerIdentity, setPickerIdentity] = useState(null);
   const snapshot = getSessionSnapshot();
-  const accountDiet = localChoice?.userId === user?.user_id
+  const accountDiet = user && localChoice?.userId === user.user_id
     ? localChoice.diet
     : options.find((item) => item.diet_type_id === user?.health_profile?.diet_type_id);
   const diet = user ? accountDiet : guestDiet;
