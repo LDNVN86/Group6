@@ -307,7 +307,7 @@ export async function getJournal(userId) {
     (journal.days[dateKey(diary.consumed_date)] ??= []).push({
       id: diary.diary_id,
       recipe_id: diary.recipe_id,
-      name: diary.recipe?.recipe_name || diary.custom_food_name || 'Món ăn',
+      name: diary.custom_food_name || diary.recipe?.recipe_name || 'Món ăn',
       group: MEAL_GROUPS[diary.meal_type],
       calories: diary.calories || 0,
       serving: diary.nutrients?.serving || '',
@@ -325,7 +325,9 @@ export async function getJournal(userId) {
       const key = dateKey(day);
       const group = MEAL_GROUPS[detail.meal_type];
       if (!group) continue;
-      if (detail.recipe_id) {
+      // Meals applied from an AI menu keep their own portion and calories ("Phở chay (1,5 phần)"),
+      // so they are shown as AI suggestions instead of the plain one-portion recipe.
+      if (detail.recipe_id && !detail.custom_food_name) {
         (journal.plans[key] ??= {})[group] = String(detail.recipe_id);
       } else if (detail.custom_food_name) {
         (journal.customPlans[key] ??= {})[group] = {
@@ -438,9 +440,14 @@ export async function setMealPlan(userId, { date, group, recipe_id: recipeId }) 
 }
 
 function diaryFromPlanDetail(detail) {
-  if (!detail.recipe) {
+  // AI-applied meals carry their own name, portion and macros; keep the recipe link when there is one.
+  if (!detail.recipe || detail.custom_food_name) {
     return {
-      diary: { custom_food_name: detail.custom_food_name, calories: detail.calories ?? 0 },
+      diary: {
+        custom_food_name: detail.custom_food_name,
+        calories: detail.calories ?? 0,
+        ...(detail.recipe ? { recipe_id: detail.recipe.recipe_id } : {}),
+      },
       nutrients: { protein: detail.protein ?? 0, carbs: detail.carbs ?? 0, fat: detail.fat ?? 0, fiber: 0 },
     };
   }
