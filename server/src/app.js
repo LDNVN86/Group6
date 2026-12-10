@@ -28,6 +28,7 @@ import {
   listIngredientsHandler,
   listRecipesHandler,
 } from './modules/nutrition/nutrition.controller.js';
+import notificationsRouter from './modules/notifications/notifications.routes.js';
 import nutritionRouter from './modules/nutrition/nutrition.routes.js';
 import postsRouter from './modules/posts/posts.routes.js';
 import restaurantsRouter from './modules/restaurants/restaurants.routes.js';
@@ -64,6 +65,7 @@ function createApiRouter() {
   api.use('/posts', postsRouter);
   api.use('/restaurants', restaurantsRouter);
   api.use('/workspace', workspaceRouter);
+  api.use('/notifications', notificationsRouter);
   api.use('/upload', createUploadRouter());
   api.use('/uploads', createUploadsStatic());
   api.use('/', interactionsRouter);
