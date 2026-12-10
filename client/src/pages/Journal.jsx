@@ -97,9 +97,6 @@ export default function Journal() {
 
         const dish = catalog.recipes.find(r => String(r.recipe_id) === dishId);
         if (dish) {
-            console.log('Selected dish:', dish);
-            console.log('Recipe ingredients:', dish.recipeIngredients);
-            console.log('Nutrition property:', dish.nutrition);
 
             setSelectedDish(dish);
             setServings(1);
@@ -113,8 +110,6 @@ export default function Journal() {
             let fat = dish.nutrition?.fat || 0;
             let fiber = dish.nutrition?.fiber || 0;
 
-            console.log('Initial values:', { calories, protein, carbs, fat, fiber });
-
             // If recipe has recipeIngredients, try to calculate
             if (dish.recipeIngredients?.length > 0) {
                 try {
@@ -124,15 +119,13 @@ export default function Journal() {
                     const fatTotal = calculateTotalFat(dish, liquidDensities);
                     const fiberTotal = calculateTotalFiber(dish, liquidDensities);
 
-                    console.log('Calculated values:', { calTotal, protTotal, carbTotal, fatTotal, fiberTotal });
-
                     if (calTotal) calories = calTotal;
                     if (protTotal) protein = protTotal;
                     if (carbTotal) carbs = carbTotal;
                     if (fatTotal) fat = fatTotal;
                     if (fiberTotal) fiber = fiberTotal;
-                } catch (error) {
-                    console.error('Error calculating nutrition:', error);
+                } catch {
+                    // Giữ số liệu dinh dưỡng có sẵn của công thức khi không tính lại được.
                 }
             }
 
@@ -199,12 +192,13 @@ export default function Journal() {
     async function addMeal(event) {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
-        const name = form.get('name').trim();
-        if (!name) return;
+        // Ô chọn món mang mã công thức; tên và khẩu phần phải lấy từ món đã chọn.
+        if (!selectedDish) return;
         const entry = {
             date,
-            name,
-            serving: form.get('serving').trim() || '1 phần',
+            name: selectedDish.recipe_name,
+            recipe_id: selectedDish.recipe_id,
+            serving: `${String(servings).replace('.', ',')} phần`,
             group: form.get('group').toUpperCase(),
             ...Object.fromEntries(
                 ['calories', 'protein', 'carbs', 'fat', 'fiber'].map((key) => [key, Number(form.get(key))])
@@ -214,6 +208,9 @@ export default function Journal() {
             await workspaceService.addDiaryEntry(entry);
             await refresh();
             setAdding(null);
+            setSelectedDish(null);
+            setServings(1);
+            setNutritionValues({ calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 });
             setNotice('Đã thêm món vào nhật ký.');
         } catch (e) {
             setNotice(e.message);
@@ -690,7 +687,7 @@ export default function Journal() {
                                 </label>
                             ))}
                         </div>
-                        <p>Nhập số liệu từ nhãn hoặc công thức của bạn. Không tự suy ra dinh dưỡng từ tên món.</p>
+                        <p>Dinh dưỡng được tính từ công thức và khẩu phần bạn chọn.</p>
                         <button type="submit">Lưu Món Ăn</button>
                     </form>
                 </ContentDialog>
