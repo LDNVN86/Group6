@@ -7,7 +7,7 @@ import { errorHandler } from './middleware/error.middleware.js';
 import { requireRole, ROLES } from './middleware/rbac.middleware.js';
 import { isAdminMockMode } from './modules/admin/admin.auth.middleware.js';
 import adminRouter from './modules/admin/admin.routes.js';
-import aiRouter from './modules/ai/ai.routes.js';
+import aiRouter, { aiGenerationsRouter, aiLogsRouter, guestQuotasRouter } from './modules/ai/ai.routes.js';
 import authRouter from './modules/auth/auth.routes.js';
 import {
   createCategoryHandler,
@@ -62,6 +62,9 @@ function createApiRouter() {
   api.use('/meal-plans', mealPlansRouter);
   api.use('/food-diary', foodDiaryRouter);
   api.use('/ai', aiRouter);
+  api.use('/ai-generations', aiGenerationsRouter);
+  api.use('/ai-logs', aiLogsRouter);
+  api.use('/guest-quotas', guestQuotasRouter);
   api.use('/posts', postsRouter);
   api.use('/restaurants', restaurantsRouter);
   api.use('/workspace', workspaceRouter);

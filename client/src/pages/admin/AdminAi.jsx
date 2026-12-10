@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useDatabase } from '../../hooks/useDatabase.js';
 import {
-  adminClearChatCache, adminGetGuestQuota, adminListLogs, adminLogStats, adminResetGuestQuota,
+  adminGetGuestQuota, adminListLogs, adminLogStats, adminResetGuestQuota,
 } from '../../services/aiApi.js';
 import { friendlyAiError } from '../../utils/aiHelpers.js';
 
@@ -197,7 +197,7 @@ function InterventionTab() {
     <section aria-label="Can thiệp thủ công" className="cx-admin-intervene">
       <div>
         <h3>Hạn mức của khách</h3>
-        <p>Sao chép guestId từ phản hồi /ai/chat/usage trong phiên của khách cần hỗ trợ. Mã có dạng guest:&lt;UUID&gt;, được cấp từ cookie có chữ ký.</p>
+        <p>Sao chép guestId từ phản hồi /ai/chat/usage trong phiên của khách cần hỗ trợ. Mã có dạng guest:&lt;UUID&gt;, do trình duyệt của khách tạo và gửi kèm mỗi yêu cầu AI.</p>
         <div className="cx-admin-filters">
           <input value={guestId} disabled={busy} onChange={(event) => { setGuestId(event.target.value); setQuota(null); }} maxLength={100} placeholder="guest:<UUID>" aria-label="Mã khách" />
           <button type="button" disabled={!validId || busy} onClick={async () => { const result = await run(() => adminGetGuestQuota(id), () => ''); if (result) setQuota(result); }}>Xem hạn mức</button>
@@ -208,14 +208,6 @@ function InterventionTab() {
           }}>Đặt lại hạn mức</button>
         </div>
         {quota && <p className="cx-admin-quota">Khách <strong>{quota.guestId}</strong>: đã dùng {quota.used}/{quota.dailyLimit} lượt, còn {quota.remaining}. Reset lúc {dateTime(quota.resetsAt)}.</p>}
-      </div>
-      <div>
-        <h3>Bộ nhớ đệm chatbot</h3>
-        <p>Xoá các câu trả lời đã lưu, nên làm sau khi đổi prompt hoặc model.</p>
-        <button type="button" className="is-danger" disabled={busy} onClick={async () => {
-          if (!window.confirm('Xoá toàn bộ bộ nhớ đệm câu trả lời của chatbot?')) return;
-          await run(adminClearChatCache, (value) => `Đã xoá ${value.cleared} câu trả lời đã lưu.`);
-        }}>Xoá bộ nhớ đệm</button>
       </div>
       {notice.text && <p className={`alert ${notice.error ? 'alert-danger' : 'alert-success'}`} role={notice.error ? 'alert' : 'status'}>{notice.text}</p>}
       <p className="text-secondary small">Mọi can thiệp được ghi vào nhật ký AI với tên tài khoản Admin.</p>

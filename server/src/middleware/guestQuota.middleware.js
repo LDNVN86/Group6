@@ -12,6 +12,10 @@ export function getVietnamQuotaDate() {
     const dd = String(vnTime.getUTCDate()).padStart(2, '0');
     return new Date(`${yyyy}-${mm}-${dd}T00:00:00.000Z`);
 }
+/** When today's guest quota resets: the next midnight in Vietnam (+07:00). */
+export function nextQuotaReset() {
+    return new Date(getVietnamQuotaDate().getTime() + (24 - 7) * 60 * 60 * 1000).toISOString();
+}
 export function resolveGuestId(req) {
     const headerId = req.headers['x-guest-id'];
     if (typeof headerId === 'string' && headerId.trim().length > 0) {
@@ -46,6 +50,7 @@ export async function checkGuestQuota(req, res, next) {
                 limit: GUEST_DAILY_CHAT_LIMIT,
                 used: existing.usedCount,
                 remaining: 0,
+                resetAt: nextQuotaReset(),
             });
         }
         const updated = await prisma.guestQuota.upsert({

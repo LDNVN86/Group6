@@ -1,12 +1,9 @@
-// D:/SWP391/SWP391/client/src/services/aiApi.js
 // client/src/services/aiApi.js
-import { getSession, getSessionSnapshot, setSession } from '../utils/session.js';
-import { refreshSession } from './apiClient.js';
-import { mockRequest } from './mockApi.js';
+import axios from 'axios';
+import apiClient from './apiClient.js';
 
-// Toàn bộ cuộc gọi AI đi qua Backend Gateway API (/api)
-const AI_BASE = (import.meta.env?.VITE_API_URL || '/api').replace(/\/$/, '');
 const GUEST_KEY = 'chayxanh-guest-id';
+const AI_TIMEOUT_MS = 45000;
 let memoryGuestId;
 
 export class AiApiError extends Error {
@@ -21,215 +18,103 @@ export class AiApiError extends Error {
   }
 }
 
-/** Mã khách, tạo một lần và nhớ lại; dùng cho hạn mức 3 lượt/ngày của khách. */
+/** Mã khách dạng guest:<UUID>, tạo một lần và nhớ lại; dùng cho hạn mức 3 lượt/ngày của khách (REQ-GST-02). */
 export function getGuestId() {
   if (memoryGuestId) return memoryGuestId;
   try {
     memoryGuestId = localStorage.getItem(GUEST_KEY);
-    if (!memoryGuestId) {
-      memoryGuestId = crypto.randomUUID();
+    if (!memoryGuestId?.startsWith('guest:')) {
+      memoryGuestId = `guest:${crypto.randomUUID()}`;
       localStorage.setItem(GUEST_KEY, memoryGuestId);
     }
   } catch {
-    memoryGuestId ??= crypto.randomUUID();
+    memoryGuestId ??= `guest:${crypto.randomUUID()}`;
   }
   return memoryGuestId;
 }
 
-function headers(hasBody) {
-  const token = getSession()?.token;
-  return {
-    ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
-    'X-Guest-Id': getGuestId(),
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-}
+const STATUS_CODES = { 401: 'UNAUTHORIZED', 403: 'FORBIDDEN', 429: 'RATE_LIMIT_EXCEEDED', 503: 'SERVICE_UNAVAILABLE' };
 
-async function toError(response) {
-  const result = await response.json().catch(() => null);
-  const message =
-    result?.message ||
-    result?.error?.message ||
-    (typeof result?.error === 'string' ? result.error : null);
-  const code = result?.errorCode || result?.error?.code || `HTTP_${response.status}`;
+function toAiError(failure) {
+  if (failure instanceof AiApiError) return failure;
+  const details = failure.details;
+  let code = failure.errorCode || STATUS_CODES[failure.status] || (failure.status ? `HTTP_${failure.status}` : 'NETWORK_ERROR');
+  if (code === 'GUEST_QUOTA_EXCEEDED') code = 'AI_QUOTA_EXCEEDED';
+  if (failure.status >= 500 && !failure.errorCode) code = 'SERVICE_UNAVAILABLE';
   return new AiApiError({
-    status: response.status,
+    status: failure.status || 0,
     code,
-    message,
-    details: result?.errors || result?.error?.details,
-    resetAt: result?.meta?.resetAt,
-    requestId: result?.meta?.requestId || response.headers.get('X-Request-Id') || undefined,
+    // Lỗi mạng: dùng thông báo mặc định thay cho "Network Error" của trình duyệt.
+    message: failure.status ? failure.message : undefined,
+    details,
+    resetAt: details?.resetAt,
+    requestId: failure.requestId,
+    cause: failure,
   });
 }
 
-function sendWithToken(path, { method, body, signal }) {
+/** Gọi API AI qua apiClient (tự gắn token, tự làm mới phiên); trả về `data` của envelope. */
+export async function aiRequest(path, { method = 'GET', body, params, signal } = {}) {
   signal?.throwIfAborted();
-  return mockRequest({ url: path, method, data: body, signal })
-    .then((payload) => new Response(JSON.stringify(payload), {
-      status: 200, headers: { 'Content-Type': 'application/json' },
-    }));
-}
-
-async function send(path, { method = 'GET', body, signal } = {}) {
-  const snapshot = getSessionSnapshot();
-  const options = { method, body, signal };
   try {
-    let response = await sendWithToken(path, options);
-    if (response.status === 401 && snapshot.token) {
-      const refreshed = await refreshSession(snapshot);
-      if (refreshed && refreshed.revision === getSessionSnapshot().revision && !signal?.aborted) {
-        response = await sendWithToken(path, options);
-        if (response.status === 401 && refreshed.revision === getSessionSnapshot().revision) setSession(null);
-      }
-    }
-    return response;
-  } catch (cause) {
-    if (signal?.aborted) throw cause;
-    throw new AiApiError({ cause, status: cause.status || 0,
-      ...(cause.status && { code: cause.code, message: cause.message }) });
-  }
-}
-
-/** Gọi API JSON thường; trả về `data` của envelope chuẩn. */
-async function aiEnvelope(path, options = {}) {
-  const response = await send(path, options);
-  if (!response.ok) throw await toError(response);
-  const result = await response.json().catch(() => null);
-  if (!result?.success) {
-    throw new AiApiError({
-      status: response.status,
-      message: result?.message || 'Phản hồi không hợp lệ từ dịch vụ AI.',
+    const result = await apiClient.request({
+      url: path,
+      method,
+      data: body,
+      params,
+      signal,
+      timeout: AI_TIMEOUT_MS,
+      headers: { 'X-Guest-Id': getGuestId() },
     });
-  }
-  return result;
-}
-
-export async function aiRequest(path, options = {}) {
-  const result = await mockRequest({
-    url: path,
-    method: options.method || 'GET',
-    data: options.body,
-    signal: options.signal,
-  });
-  if (!result?.success) throw new AiApiError({ message: result?.message });
-  return result.data;
-}
-
-/** Tách các sự kiện `event:` / `data:` của Server-Sent Events (hỗ trợ \r\n và chunk bị cắt giữa chừng). */
-export function createSseParser(onEvent) {
-  let buffer = '';
-  const flush = (block) => {
-    let event = 'message';
-    const data = [];
-    for (const line of block.split(/\r\n|\r|\n/)) {
-      if (!line || line.startsWith(':')) continue;
-      const separator = line.indexOf(':');
-      const field = separator === -1 ? line : line.slice(0, separator);
-      const value = separator === -1 ? '' : line.slice(separator + 1).replace(/^ /, '');
-      if (field === 'event') event = value;
-      else if (field === 'data') data.push(value);
-    }
-    if (!data.length) return;
-    const text = data.join('\n');
-    let payload = text;
-    try {
-      payload = JSON.parse(text);
-    } catch {
-      /* giữ nguyên chuỗi */
-    }
-    onEvent(event, payload);
-  };
-  return {
-    push(chunk) {
-      buffer += chunk;
-      let boundary = /\r\n\r\n|\n\n|\r\r/.exec(buffer);
-      while (boundary) {
-        flush(buffer.slice(0, boundary.index));
-        buffer = buffer.slice(boundary.index + boundary[0].length);
-        boundary = /\r\n\r\n|\n\n|\r\r/.exec(buffer);
-      }
-    },
-    end() {
-      if (buffer.trim()) flush(buffer);
-      buffer = '';
-    },
-  };
-}
-
-/**
- * POST và đọc luồng SSE qua Backend Gateway.
- */
-async function postStream(path, body, { signal, onEvent }) {
-  const response = await send(path, { method: 'POST', body, signal });
-  if (!response.ok) throw await toError(response);
-  if (!response.headers.get('content-type')?.includes('text/event-stream') || !response.body) {
-    throw new AiApiError({ status: response.status, message: 'Phản hồi không hợp lệ từ dịch vụ AI.' });
-  }
-  const parser = createSseParser(onEvent);
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      parser.push(decoder.decode(value, { stream: true }));
-    }
-    parser.push(decoder.decode());
-    parser.end();
-  } finally {
-    reader.releaseLock?.();
+    if (!result?.success) throw new AiApiError({ status: 200, code: 'INVALID_RESPONSE', message: 'Phản hồi không hợp lệ từ dịch vụ AI.' });
+    return result.data;
+  } catch (failure) {
+    if (axios.isCancel(failure) || signal?.aborted) throw failure;
+    throw toAiError(failure);
   }
 }
 
-function errorFromEvent(payload) {
-  const error = payload?.error;
-  return new AiApiError({
-    code: error?.code || payload?.errorCode || 'AI_PROVIDER_ERROR',
-    message: error?.message || payload?.message,
-    details: error?.details || payload?.errors,
-    resetAt: payload?.meta?.resetAt,
-    requestId: payload?.meta?.requestId,
-  });
-}
-
+/** Hạn mức chat: thành viên không giới hạn, khách 3 lượt/ngày. */
 export const getChatUsage = (signal) => aiRequest('/ai/chat/usage', { signal });
 
-/** Hỏi chatbot và nhận câu trả lời dần dần. Trả về { remaining } khi xong. */
+/** Hỏi trợ lý dinh dưỡng. Trả về { remaining } (null với thành viên) khi xong. */
 export async function streamChat({ message, history, dietaryType, menuContext, signal, onToken }) {
+  const data = await aiRequest('/ai/chat', {
+    method: 'POST',
+    body: {
+      message,
+      ...(history?.length ? { history } : {}),
+      ...(dietaryType ? { dietaryType } : {}),
+      ...(menuContext ? { menuContext } : {}),
+    },
+    signal,
+  });
   signal?.throwIfAborted();
-  const answer = `Bạn có thể thử ${message.toLowerCase().includes('đạm') ? 'đậu hũ, đậu gà và nấm' : 'một món chay với rau củ theo mùa'}. Đây là gợi ý minh họa từ chế độ mock.`;
-  for (const token of answer.match(/.{1,18}/gu) || [answer]) onToken?.(token);
-  return { remaining: 10 };
+  onToken?.(data.reply || '');
+  return { remaining: data.quota?.remaining ?? null, disclaimer: data.disclaimer };
 }
 
-/** Tạo thực đơn tuần kèm tiến độ. Trả về thực đơn đầy đủ (có trường `chat`). */
+/** Tạo thực đơn tuần từ chỉ số cơ thể, mục tiêu, dị ứng và nguyên liệu sẵn có. Trả về thực đơn đầy đủ (có trường `chat`). */
 export async function streamMealPlan({ request, signal, onProgress }) {
+  onProgress?.({ stage: 'calculating', message: 'Đang tính nhu cầu năng lượng theo chỉ số của bạn' });
+  onProgress?.({ stage: 'generating', message: 'Đang chọn món phù hợp chế độ ăn và loại trừ dị ứng' });
+  const plan = await aiRequest('/ai/meal-planner/generate', { method: 'POST', body: request, signal });
   signal?.throwIfAborted();
-  onProgress?.({ stage: 'preparing', message: 'Đang tạo thực đơn mẫu' });
-  const meals = [
-    { name: 'Cháo yến mạch nấm', calories: 320 },
-    { name: 'Cơm nấm kho tiêu', calories: 420 },
-    { name: 'Bún riêu chay', calories: 360 },
-  ];
-  return { ...request, generationId: `mock-${Date.now()}`, chat: 'Thực đơn gợi ý mẫu; hãy điều chỉnh theo nhu cầu cá nhân.', days: Array.from({ length: 7 }, (_, index) => ({ day: index + 1, meals: meals.map((meal) => ({ ...meal })) })) };
+  if (!Array.isArray(plan?.weeklyPlan) || !plan.weeklyPlan.length) {
+    throw new AiApiError({ status: 200, code: 'INVALID_RESPONSE', message: 'Thực đơn trả về không hợp lệ. Vui lòng thử lại.' });
+  }
+  onProgress?.({ stage: 'validating', message: 'Đã hoàn tất thực đơn' });
+  return { groceryShoppingList: [], nutritionistTips: [], ...plan };
 }
 
-// ----- Quản trị (Gọi Backend API Gateway tập trung) -----
-const query = (params) => {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(params || {})) {
-    if (value !== undefined && value !== null && value !== '') search.set(key, value);
-  }
-  const text = search.toString();
-  return text ? `?${text}` : '';
-};
-export const adminListLogs = async (params, signal) => {
-  const result = await aiEnvelope(`/v1/ai-logs${query(params)}`, { signal });
-  return { items: result.data, ...result.meta };
-};
-export const adminLogStats = (params, signal) => aiRequest(`/v1/ai-logs/stats${query(params)}`, { signal });
+// ----- Quản trị AI -----
+export const adminListLogs = (params, signal) => aiRequest('/ai-logs', { params: clean(params), signal });
+export const adminLogStats = (params, signal) => aiRequest('/ai-logs/stats', { params: clean(params), signal });
 export const adminGetGuestQuota = (guestId, signal) =>
-  aiRequest(`/v1/guest-quotas/${encodeURIComponent(guestId)}`, { signal });
+  aiRequest(`/guest-quotas/${encodeURIComponent(guestId)}`, { signal });
 export const adminResetGuestQuota = (guestId) =>
-  aiRequest(`/v1/guest-quotas/${encodeURIComponent(guestId)}`, { method: 'DELETE' });
-export const adminClearChatCache = () => aiRequest('/admin/ai/chatbot-cache/clear', { method: 'POST' });
+  aiRequest(`/guest-quotas/${encodeURIComponent(guestId)}`, { method: 'DELETE' });
+
+function clean(params) {
+  return Object.fromEntries(Object.entries(params || {}).filter(([, value]) => value !== undefined && value !== null && value !== ''));
+}
