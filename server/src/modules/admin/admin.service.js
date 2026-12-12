@@ -1078,27 +1078,31 @@ export async function deleteCategory(categoryId) {
     const category = await prisma.category.findUnique({
         where: {
             category_id: categoryId
-        }
+        },
+        include: { _count: { select: { post_categories: true, recipes: true } } },
     });
     if (!category) throw new AppError('Category not found', 404);
+
+    const postCount = category._count.post_categories;
+    const recipeCount = category._count.recipes;
+    if (postCount > 0 || recipeCount > 0) {
+        throw new AppError(
+            `Không thể xóa danh mục "${category.name}" vì đang được ${postCount} bài viết và ${recipeCount} công thức sử dụng.`,
+            409,
+        );
+    }
 
     await prisma.category.delete({
         where: {
             category_id: categoryId
         }
     });
-    // Detach from mock posts
-    // mockStore.posts.forEach((p) => {
-    //     if (p.category_ids) {
-    //         p.category_ids = p.category_ids.filter((id) => id !== categoryId);
-    //     }
-    // });
     return { deletedId: categoryId };
 }
 
 export async function listDietTypes(query) {
     let items = await prisma.dietType.findMany({
-        include: { _count: { select: { recipes: true, restaurants: true } } },
+        include: { _count: { select: { recipes: true, restaurants: true, health_profiles: true } } },
     });
     if (query.search) {
         const kw = query.search.toLowerCase();
@@ -1115,6 +1119,7 @@ export async function listDietTypes(query) {
             _count: {
                 recipes: d._count.recipes,
                 restaurants: d._count.restaurants,
+                health_profiles: d._count.health_profiles,
             },
         }));
 }
@@ -1124,7 +1129,7 @@ export async function getDietTypeById(dietTypeId) {
         where: {
             diet_type_id: dietTypeId
         },
-        include: { _count: { select: { recipes: true, restaurants: true } } },
+        include: { _count: { select: { recipes: true, restaurants: true, health_profiles: true } } },
     });
     if (!dietType) throw new AppError('Diet type not found', 404);
     return {
@@ -1134,6 +1139,7 @@ export async function getDietTypeById(dietTypeId) {
         _count: {
             recipes: dietType._count.recipes,
             restaurants: dietType._count.restaurants,
+            health_profiles: dietType._count.health_profiles,
         },
     };
 }
@@ -1186,9 +1192,19 @@ export async function deleteDietType(dietTypeId) {
     const dietType = await prisma.dietType.findUnique({
         where: {
             diet_type_id: dietTypeId
-        }
+        },
+        include: { _count: { select: { recipes: true, restaurants: true, health_profiles: true } } },
     });
     if (!dietType) throw new AppError('Diet type not found', 404);
+
+    const { recipes: recipeCount, restaurants: restaurantCount, health_profiles: profileCount } = dietType._count;
+    if (recipeCount > 0 || restaurantCount > 0 || profileCount > 0) {
+        throw new AppError(
+            `Không thể xóa chế độ ăn "${dietType.name}" vì đang được ${recipeCount} công thức, ${restaurantCount} quán ăn và ${profileCount} hồ sơ sức khỏe sử dụng.`,
+            409,
+        );
+    }
+
     await prisma.dietType.delete({
         where: {
             diet_type_id: dietTypeId

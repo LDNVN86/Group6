@@ -1,4 +1,4 @@
-﻿// client/src/features/admin/components/AdminCategoriesTab.jsx
+// client/src/features/admin/components/AdminCategoriesTab.jsx
 import { useEffect, useState, useMemo, useCallback } from 'react';
 import { Table, Button, Form, Spinner, Alert, Row, Col, Nav } from 'react-bootstrap';
 import { adminService } from '../../../services/adminService.js';
@@ -26,6 +26,7 @@ export default function AdminCategoriesTab() {
   const [activeCategory, setActiveCategory] = useState(null);
   const [categoryName, setCategoryName] = useState('');
   const [actionMsg, setActionMsg] = useState('');
+  const [actionError, setActionError] = useState('');
 
   const fetchCategories = useCallback(async () => {
     setLoading(true);
@@ -86,6 +87,7 @@ export default function AdminCategoriesTab() {
   const handleSave = async (e) => {
     e.preventDefault();
     if (!categoryName.trim()) return;
+    setActionError('');
     try {
       if (modalMode === 'CREATE') {
         await adminService.createCategory({ name: categoryName.trim() });
@@ -98,11 +100,22 @@ export default function AdminCategoriesTab() {
       setShowModal(false);
       fetchCategories();
     } catch (err) {
-      setError(err.message);
+      setShowModal(false);
+      setActionError(err.message || 'Không thể lưu danh mục.');
     }
   };
 
   const handleDelete = async (cat) => {
+    setActionMsg('');
+    setActionError('');
+    const postCount = cat.post_categories?.length ?? (cat._count?.post_categories || 0);
+    const recipeCount = cat.recipes?.length ?? (cat._count?.recipes || 0);
+    if (postCount > 0 || recipeCount > 0) {
+      setActionError(
+        `Không thể xóa danh mục "${cat.name}" vì đang được ${postCount} bài viết và ${recipeCount} công thức sử dụng.`,
+      );
+      return;
+    }
     if (!window.confirm(`Bạn có chắc muốn xóa danh mục "${cat.name}"?`)) return;
     try {
       await adminService.deleteCategory(cat.category_id);
@@ -110,7 +123,7 @@ export default function AdminCategoriesTab() {
       emitSyncEvent('CATEGORY_CHANGED');
       fetchCategories();
     } catch (err) {
-      setError(err.message);
+      setActionError(err.message || 'Không thể xóa danh mục.');
     }
   };
 
@@ -134,6 +147,11 @@ export default function AdminCategoriesTab() {
       {actionMsg && (
         <Alert variant="success" dismissible onClose={() => setActionMsg('')} className="py-2 small rounded-3">
           <i className="bi bi-check-circle-fill me-2" />{actionMsg}
+        </Alert>
+      )}
+      {actionError && (
+        <Alert variant="warning" dismissible onClose={() => setActionError('')} className="py-2 small rounded-3">
+          <i className="bi bi-exclamation-triangle-fill me-2" />{actionError}
         </Alert>
       )}
 
