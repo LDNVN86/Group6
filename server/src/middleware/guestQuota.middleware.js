@@ -38,36 +38,25 @@ export async function checkGuestQuota(req, res, next) {
     try {
         const guestId = resolveGuestId(req);
         const quotaDate = getVietnamQuotaDate();
-        const existing = await prisma.guestQuota.findUnique({
-            where: {
-                guestId_quotaDate: { guestId, quotaDate },
-            },
-        });
-        if (existing && existing.usedCount >= GUEST_DAILY_CHAT_LIMIT) {
+        // Reserve a turn atomically, including the first turn of the day.
+        const [updated] = await prisma.$queryRaw`
+            INSERT INTO guest_quota (guest_id, quota_date, used_count, updated_at)
+            VALUES (${guestId}, ${quotaDate}::date, 1, NOW())
+            ON CONFLICT (guest_id, quota_date) DO UPDATE
+            SET used_count = guest_quota.used_count + 1, updated_at = NOW()
+            WHERE guest_quota.used_count < ${GUEST_DAILY_CHAT_LIMIT}
+            RETURNING used_count AS "usedCount"
+        `;
+        if (!updated) {
             return sendError(res, 'Guest trial limit reached. Please register to continue chatting with the AI Nutrition Chatbot.', 429, {
                 code: 'GUEST_QUOTA_EXCEEDED',
                 registerRequired: true,
                 limit: GUEST_DAILY_CHAT_LIMIT,
-                used: existing.usedCount,
+                used: GUEST_DAILY_CHAT_LIMIT,
                 remaining: 0,
                 resetAt: nextQuotaReset(),
             });
         }
-        const updated = await prisma.guestQuota.upsert({
-            where: {
-                guestId_quotaDate: { guestId, quotaDate },
-            },
-            create: {
-                guestId,
-                quotaDate,
-                usedCount: 1,
-                updatedAt: new Date(),
-            },
-            update: {
-                usedCount: { increment: 1 },
-                updatedAt: new Date(),
-            },
-        });
         res.locals.guestQuota = {
             guestId,
             limit: GUEST_DAILY_CHAT_LIMIT,

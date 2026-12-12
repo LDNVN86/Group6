@@ -3,6 +3,7 @@ import { useEffect, useState, useMemo, useCallback } from 'react';
 import { Table, Button, Form, Spinner, Alert, Row, Col, Nav } from 'react-bootstrap';
 import { adminService } from '../../../services/adminService.js';
 import { emitSyncEvent, subscribeSyncEvent } from '../../../utils/syncEvents.js';
+import AdminDietTypes from './AdminDietTypes.jsx';
 import AdminCategoryRow from './AdminCategoryRow.jsx';
 import AdminCategoryPreviewModal from './AdminCategoryPreviewModal.jsx';
 import AdminCategoryFormModal from './AdminCategoryFormModal.jsx';
@@ -217,6 +218,8 @@ export default function AdminCategoriesTab() {
           </Table>
         </div>
       )}
+
+      <AdminDietTypes />
 
       {/* Modal Chi tiết Công thức / Bài viết */}
       <AdminCategoryPreviewModal

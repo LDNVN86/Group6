@@ -27,7 +27,6 @@ export default function Recipes() {
     const recipeCategories = [
         { category_id: null, name: 'Tất Cả Món', icon: 'grid' },
         ...data.categories
-            .filter((c) => data.recipes.some((r) => r.category_id === c.category_id))
             .map((c) => ({ ...c, icon: 'leaf' })),
     ];
     const recipeDietLabels = data.diets.map((d) => ({ ...d, icon: 'leaf', tone: 'green' }));
