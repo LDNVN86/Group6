@@ -3,6 +3,7 @@ import { Button, Card, Spinner, Badge } from 'react-bootstrap';
 import { formatCreatedAt } from '../../../utils/formatters.js';
 import PostMedia from './PostMedia.jsx';
 import ContentVideo from '../../../components/common/ContentVideo.jsx';
+import VideoSummaryCard from '../../videoRecipeSummary/components/VideoSummaryCard.jsx';
 
 const POST_STATUS_LABELS = {
   PUBLISHED: 'Công khai',
@@ -88,13 +89,16 @@ export default function CommunityPost({
 
         {/* Phát video trực tiếp nếu bài viết có video */}
         {post.video_url && (
-          <div className="mb-3 rounded-4 overflow-hidden border">
-            <ContentVideo
-              src={post.video_url}
-              poster={post.thumbnail_url || post.image}
-              title={post.title}
-            />
-          </div>
+          <>
+            <div className="mb-3 rounded-4 overflow-hidden border">
+              <ContentVideo
+                src={post.video_url}
+                poster={post.thumbnail_url || post.image}
+                title={post.title}
+              />
+            </div>
+            <VideoSummaryCard post={post} />
+          </>
         )}
 
         {post.content && <p className="cx-post-text">{post.content}</p>}
