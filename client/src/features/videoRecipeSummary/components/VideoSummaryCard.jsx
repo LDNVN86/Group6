@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Alert, Badge, Button, Card, Spinner } from 'react-bootstrap';
-import { createVideoRecipeSummaryJob } from '../../../services/videoRecipeSummaryApi.js';
+import { videoRecipeSummaryApi } from '../../../services/videoRecipeSummaryApi.js';
 import { buildStructuredVideoSummary } from '../utils/summarizeVideoLocal.js';
 
 function isYoutubeUrl(url = '') {
@@ -32,8 +32,8 @@ export default function VideoSummaryCard({ post }) {
     let resolved = null;
     if (post.video_url && isYoutubeUrl(post.video_url)) {
       try {
-        const res = await createVideoRecipeSummaryJob({ videoUrl: post.video_url });
-        const recipe = res?.data?.summary?.recipe || res?.data?.recipe || res?.recipe;
+        const res = await videoRecipeSummaryApi.create(post.video_url);
+        const recipe = res?.summary?.recipe || res?.recipe;
         if (recipe && (recipe.steps?.length || recipe.instructions?.length)) {
           resolved = {
             title: recipe.title || post.title,
