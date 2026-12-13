@@ -4,6 +4,7 @@ import { Spinner } from 'react-bootstrap';
 import ContentDialog from '../components/common/ContentDialog.jsx';
 import { aiMealsOf, mealGroups, todayKey, weekDates, totals } from '../utils/journal.js';
 import AiSuggestedMeal from '../features/journal/components/AiSuggestedMeal.jsx';
+import WearableSyncPanel from '../features/journal/components/WearableSyncPanel.jsx';
 import { emitSyncEvent, subscribeSyncEvent } from '../utils/syncEvents.js';
 import { useDatabase } from '../hooks/useDatabase.js';
 import { workspaceService } from '../services/workspaceService.js';
@@ -454,6 +455,13 @@ export default function Journal() {
                                     </article>
                                 ))}
                             </section>
+                            <WearableSyncPanel
+                                userId={user.user_id}
+                                date={date}
+                                actualIntake={sum.calories}
+                                targetCalories={profile.calorieGoal}
+                                onAcceptAdjustment={acceptSuggestion}
+                            />
                             <section className="cx-journal-meals" aria-labelledby="journal-meals-title">
                                 <div className="cx-journal-section-heading">
                                     <div>
