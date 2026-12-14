@@ -8,8 +8,12 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(1).default('dev-access-secret-change-me'),
   JWT_REFRESH_SECRET: z.string().min(1).default('dev-refresh-secret-change-me'),
   CLIENT_URL: z.string().default('http://localhost:5173'),
+  GEMINI_MODEL: z.string().trim().min(1).default('gemini-3.5-flash'),
   GEMINI_API_KEY: z.string().optional().default(''),
   ADMIN_MOCK_MODE: z.string().optional().default(''),
+  // Media uploads (REQ-NFR-04): storage folder (relative to server/) and public URL prefix
+  UPLOAD_DIR: z.string().optional().default('uploads'),
+  PUBLIC_BASE_URL: z.string().optional().default(''),
 });
 
 const parsed = envSchema.safeParse(process.env);

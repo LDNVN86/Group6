@@ -58,7 +58,7 @@ export default function ChatMessage({ message, busy, actions }) {
             {message.retryQuestion && !busy && (
               <button type="button" onClick={() => ask(message.retryQuestion, { retry: true })}>Thử lại</button>
             )}
-            {message.quota && <Link to="/dang-nhap">Đăng nhập</Link>}
+            {message.quota && <><Link to="/dang-ky">Đăng ký</Link> · <Link to="/dang-nhap">Đăng nhập</Link></>}
           </div>
         )}
         {message.kind === 'plan' && (

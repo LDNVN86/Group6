@@ -105,7 +105,7 @@ export default function ChatBox({ dietTypeId }) {
               <button
                 type="button"
                 key={suggestion.label}
-                disabled={busy}
+                disabled={busy || chat.quotaLocked}
                 onClick={() => suggestion.requiresProfile ? chat.showBmi() : sendMessage(suggestion.text, 'chat')}
               >
                 <i className={`bi bi-${suggestion.icon}`} aria-hidden="true" />{' '}
@@ -124,6 +124,7 @@ export default function ChatBox({ dietTypeId }) {
               {error}
             </p>
           )}
+          {chat.quotaLocked && <p role="status">Bạn đã dùng hết lượt hôm nay. <Link to="/dang-ky">Đăng ký để tiếp tục chat</Link></p>}
           <ChatComposer chat={chat} />
           <p className="cx-chat-disclaimer">
             Trợ lý AI chỉ mang tính tham khảo, không thay thế tư vấn của bác sĩ hoặc chuyên gia dinh dưỡng.

@@ -1,14 +1,35 @@
 ﻿// client/src/utils/postAttachments.js
-export const POST_MEDIA_ACCEPT =
-  'image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/ogg';
+// Giới hạn phải khớp với server/src/middleware/upload.middleware.js (REQ-NFR-04).
+const MB = 1024 * 1024;
+export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+export const VIDEO_TYPES = ['video/mp4', 'video/webm'];
+export const MAX_IMAGE_BYTES = 10 * MB;
+export const MAX_VIDEO_BYTES = 50 * MB;
+export const VIDEO_ACCEPT = VIDEO_TYPES.join(',');
+export const IMAGE_ACCEPT = IMAGE_TYPES.join(',');
+export const POST_MEDIA_ACCEPT = [...IMAGE_TYPES, ...VIDEO_TYPES].join(',');
 export const MAX_POST_ATTACHMENTS = 6;
-const imageTypes = new Set([
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/gif',
-]);
-const videoTypes = new Set(['video/mp4', 'video/webm', 'video/ogg']);
+
+const imageTypes = new Set(IMAGE_TYPES);
+const videoTypes = new Set(VIDEO_TYPES);
+
+/** Kiểm tra một tệp video tải trực tiếp; trả về thông báo lỗi hoặc chuỗi rỗng. */
+export function validateVideoFile(file) {
+  if (!videoTypes.has(file.type))
+    return `File “${file.name}” không được hỗ trợ. Vui lòng chọn video MP4 hoặc WebM.`;
+  if (file.size > MAX_VIDEO_BYTES)
+    return `File “${file.name}” quá lớn. Video tối đa 50 MB.`;
+  return '';
+}
+
+/** Kiểm tra một tệp ảnh (ảnh bìa); trả về thông báo lỗi hoặc chuỗi rỗng. */
+export function validateImageFile(file) {
+  if (!imageTypes.has(file.type))
+    return `File “${file.name}” không được hỗ trợ. Vui lòng chọn ảnh JPG, PNG, WebP hoặc GIF.`;
+  if (file.size > MAX_IMAGE_BYTES)
+    return `File “${file.name}” quá lớn. Ảnh tối đa 10 MB.`;
+  return '';
+}
 
 export function validatePostAttachments(files, currentCount = 0) {
   if (currentCount + files.length > MAX_POST_ATTACHMENTS)
@@ -16,10 +37,9 @@ export function validatePostAttachments(files, currentCount = 0) {
   for (const file of files) {
     const isVideo = videoTypes.has(file.type);
     if (!imageTypes.has(file.type) && !isVideo)
-      return `File “${file.name}” không được hỗ trợ. Chọn ảnh JPG, PNG, WebP, GIF hoặc video MP4, WebM, OGG.`;
-    const limit = (isVideo ? 50 : 10) * 1024 * 1024;
-    if (file.size > limit)
-      return `File “${file.name}” quá lớn. Ảnh tối đa 10 MB, video tối đa 50 MB.`;
+      return `File “${file.name}” không được hỗ trợ. Chọn ảnh JPG, PNG, WebP, GIF hoặc video MP4, WebM.`;
+    const message = isVideo ? validateVideoFile(file) : validateImageFile(file);
+    if (message) return message;
   }
   return '';
 }

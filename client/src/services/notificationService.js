@@ -4,17 +4,17 @@ import apiClient from './apiClient.js';
 export const notificationService = {
   // Lấy danh sách thông báo kèm số lượng chưa đọc (unreadCount) và phân trang
   getNotifications: (params = {}) =>
-    apiClient.get('/v1/notifications', { params }),
+    apiClient.get('/notifications', { params }),
 
   // Đánh dấu một thông báo cụ thể là đã đọc
   markAsRead: (notificationId) =>
-    apiClient.patch(`/v1/notifications/${notificationId}/read`),
+    apiClient.patch(`/notifications/${notificationId}/read`),
 
   // Đánh dấu tất cả thông báo của người dùng là đã đọc
   markAllAsRead: () =>
-    apiClient.patch('/v1/notifications/read-all'),
+    apiClient.patch('/notifications/read-all'),
 
   // Xóa một thông báo
   deleteNotification: (notificationId) =>
-    apiClient.delete(`/v1/notifications/${notificationId}`),
+    apiClient.delete(`/notifications/${notificationId}`),
 };

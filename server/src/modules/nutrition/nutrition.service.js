@@ -1,4 +1,5 @@
 import { prisma } from '../../config/prisma.js';
+import { normalizeText } from '../ai/ai.mealPlanner.js';
 import { AppError } from '../../middleware/error.middleware.js';
 export function calculateBmi(heightCm, weightKg) {
     const heightM = heightCm / 100;
@@ -87,42 +88,35 @@ export async function getRecipeById(recipeId) {
  * REQ-USR-07: Suggest related cooking tutorial videos and blog posts when searching for a recipe.
  */
 export async function getRecipeContentSuggestions(query) {
-    const keyword = query.q;
-    const [recipes, relatedPosts] = await Promise.all([
+    // Vietnamese users often type without accents ("pho chay"), which a SQL `contains` cannot match,
+    // so candidates are compared in memory on accent-stripped text. The catalog is small (take: 300).
+    const keyword = normalizeText(query.q);
+    const matches = (...texts) => texts.some((text) => text && normalizeText(text).includes(keyword));
+    const [recipes, posts] = await Promise.all([
         prisma.recipe.findMany({
-            where: {
-                OR: [
-                    { recipe_name: { contains: keyword, mode: 'insensitive' } },
-                    { description: { contains: keyword, mode: 'insensitive' } },
-                ],
-            },
-            take: query.limit,
+            take: 300,
+            orderBy: { recipe_id: 'asc' },
             include: {
                 categories: true,
                 diet_type: true,
             },
         }),
         prisma.post.findMany({
-            where: {
-                status: 'PUBLISHED',
-                deleted_at: null,
-                OR: [
-                    { blog: { title: { contains: keyword, mode: 'insensitive' } } },
-                    { blog: { content: { contains: keyword, mode: 'insensitive' } } },
-                    { video: { title: { contains: keyword, mode: 'insensitive' } } },
-                    { recipe: { some: { recipe_name: { contains: keyword, mode: 'insensitive' } } } },
-                ],
-            },
-            take: query.limit * 2,
+            where: { status: 'PUBLISHED', deleted_at: null, post_type: { in: ['BLOG', 'VIDEO'] } },
+            take: 300,
             orderBy: { created_at: 'desc' },
             include: {
                 author: { select: { user_id: true, full_name: true } },
                 blog: true,
                 video: true,
                 post_categories: { include: { category: true } },
+                recipe: { select: { recipe_name: true } },
             },
         }),
     ]);
+    const relatedPosts = posts
+        .filter((p) => matches(p.blog?.title, p.blog?.content, p.video?.title, ...p.recipe.map((r) => r.recipe_name)))
+        .map(({ recipe, ...post }) => post);
     const suggestedVideos = relatedPosts
         .filter((p) => p.video !== null)
         .slice(0, query.limit);
@@ -130,8 +124,8 @@ export async function getRecipeContentSuggestions(query) {
         .filter((p) => p.blog !== null)
         .slice(0, query.limit);
     return {
-        query: keyword,
-        recipes,
+        query: query.q,
+        recipes: recipes.filter((r) => matches(r.recipe_name, r.description)).slice(0, query.limit),
         suggestedVideos,
         suggestedBlogs,
     };

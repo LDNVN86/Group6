@@ -94,7 +94,7 @@ Tài liệu đặc tả API và bảng tra cứu Business Rules cho **Cụm 2 (B
 | `GET /api/v1/restaurants` | Public | `?search=...&city=...&dietTypeId=1&isIngredientShop=true\|false&page=1&limit=10` | Lọc các quán `status = 'APPROVED'`, ép kiểu `Decimal` (`latitude`, `longitude`, `price`) sang số JSON qua `formatRestaurant()`, sắp xếp theo `rating` giảm dần. |
 | `GET /api/v1/restaurants/nearby` | Public | `?lat=10.7769&lng=106.6951&radius=10&dietTypeId=...&isIngredientShop=...&limit=20` | Tính khoảng cách thực tế theo **công thức Haversine** (`calculateHaversineKm()`, bán kính Trái Đất `6371 km`), lọc `distance_km <= radius` và sắp xếp từ gần đến xa (`findNearbyRestaurants()`). |
 | `GET /api/v1/restaurants/suggest` | Public | `?food=Phở` (hoặc `?q=Phở`), tùy chọn `&lat=...&lng=...&limit=10` | Tìm quán `APPROVED` có món khớp từ khóa qua `RestaurantRecipe` → `Recipe` (`recipe_name`, `description`, `instructions`), trả kèm `matched_dishes` và giá từ `RestaurantMenuPrice` (`suggestRestaurantsByFood()`). |
-| `GET /api/v1/restaurants/:id` | Public | `id` | Trả thông tin chi tiết quán, `details`, `menu` kèm giá, và 20 `reviews` mới nhất. Route `/nearby` và `/suggest` đặt trước `/:id`. |
+| `GET /api/v1/restaurants/:id` | Public | `id` | Trả thông tin chi tiết quán, `details`, `menu` (kèm cờ `is_best_seller` và giá), danh sách `best_sellers`, `related_restaurants` (gợi ý các quán khác cùng khu vực, loại trừ quán đang xem), và 20 `reviews` mới nhất. Route `/nearby` và `/suggest` đặt trước `/:id`. |
 | `POST /api/v1/restaurants/:id/reviews` | `requireAuth` | `{ "stars": 1..5, "content": "..." }` | Dùng `prisma.$transaction`: tạo `RestaurantReview`, tính lại điểm trung bình `_avg.stars` và cập nhật `Restaurant.rating` (`createRestaurantReview()`). |
 
 ---

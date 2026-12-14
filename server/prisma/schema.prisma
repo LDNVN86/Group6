@@ -596,9 +596,13 @@ model AiLog {
   modelName      String    @map("model_name") @db.VarChar(100)
   action         String    @db.VarChar(100)
   status         String    @db.VarChar(20)
+  kind           String    @default("AI") @db.VarChar(20)
+  latencyMs      Int?      @map("latency_ms")
+  accuracyScore  Float?    @map("accuracy_score")
   errorFeedback  String?   @map("error_feedback")
   createdAt      DateTime? @default(now()) @map("created_at") @db.Timestamptz(6)
 
+  @@index([kind, createdAt], map: "idx_ai_logs_kind_created_at")
   @@map("ai_logs")
 }
 

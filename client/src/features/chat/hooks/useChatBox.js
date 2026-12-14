@@ -38,6 +38,7 @@ export function useChatBox({ dietTypeId }) {
   const controller = useRef(null);
   const messagesRef = useRef([]);
   const userId = user?.user_id || null;
+  const quotaLocked = !userId && usage?.remaining === 0;
   const video = useVideoRecipeSummary({ userId, enabled: open, setMessages, nextId });
 
   useEffect(() => {
@@ -86,6 +87,14 @@ export function useChatBox({ dietTypeId }) {
       messageList.current.scrollTop = messageList.current.scrollHeight;
   }, [open, messages]);
 
+  useEffect(() => {
+    if (!open || !quotaLocked || !usage?.resetAt) return;
+    const request = new AbortController();
+    const timer = setTimeout(() => getChatUsage(request.signal).then(setUsage).catch(() => {}),
+      Math.max(0, Date.parse(usage.resetAt) - Date.now()) + 500);
+    return () => { clearTimeout(timer); request.abort(); };
+  }, [open, quotaLocked, usage?.resetAt]);
+
   function addExchange(question, reply, image) {
     const questionId = nextId.current++;
     const replyId = nextId.current++;
@@ -106,7 +115,7 @@ export function useChatBox({ dietTypeId }) {
 
   function sendMessage(text = draft, forcedMode) {
     const question = text.trim();
-    if (!question || busy || video.busy || (controller.current && !controller.current.signal.aborted)) return;
+    if (quotaLocked || !question || busy || video.busy || (controller.current && !controller.current.signal.aborted)) return;
     const activeMode = forcedMode || mode;
     try {
       const source = detectYoutubeMessage(question);
@@ -175,5 +184,5 @@ export function useChatBox({ dietTypeId }) {
   }
 
   const visibleMessages = messages.filter((message) => (message.kind === 'welcome' || message.ownerId === userId) && (!message.scanContext || message.scanContext === photo.contextKey));
-  return { catalog, user, open, setOpen, draft, setDraft, mode, error, busy: busy || video.busy, videoBusy: video.busy, retryVideo: video.retry, usage, planDialog, setPlanDialog, dialogPlan, contextPlan, setContextPlan, messages: visibleMessages, input, launcher, messageList, fileInput, ask, stopAnswer, sendMessage, showBmi, openMealPlan, showPlanInChat, askAboutPlan, selectSummary, attachPhoto: photo.attachPhoto, historyOpen, setHistoryOpen, restoreHistory };
+  return { quotaLocked, catalog, user, open, setOpen, draft, setDraft, mode, error, busy: busy || video.busy, videoBusy: video.busy, retryVideo: video.retry, usage, planDialog, setPlanDialog, dialogPlan, contextPlan, setContextPlan, messages: visibleMessages, input, launcher, messageList, fileInput, ask, stopAnswer, sendMessage, showBmi, openMealPlan, showPlanInChat, askAboutPlan, selectSummary, attachPhoto: photo.attachPhoto, historyOpen, setHistoryOpen, restoreHistory };
 }

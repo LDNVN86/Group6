@@ -1,33 +1,29 @@
 // D:/SWP391/SWP391/client/src/pages/Recipes.jsx
-import { useState } from 'react';
-import { useOutletContext } from 'react-router';
+import { useEffect, useMemo, useState } from 'react';
+import { useOutletContext, useSearchParams } from 'react-router';
 import { useDatabase } from '../hooks/useDatabase.js';
 import { filterRecipes } from '../utils/recipeFilters.js';
 import ContentDialog from '../components/common/ContentDialog.jsx';
 import RecipeImage from '../components/common/RecipeImage.jsx';
 import RecipeInstructions from '../components/common/RecipeInstructions.jsx';
 import { formatIngredientDisplay, calculateTotalCalories } from '../utils/recipeCalculator.js';
-
-/**
- * Calculate calories for a recipe ingredient based on unit and quantity
- */
-
-
-/**
- * Format ingredient display with unit normalization
- */
-
+import RelatedContent, { recipeKeyword } from '../features/recipes/components/RelatedContent.jsx';
+import SeasonalSuitabilityPanel from '../features/recipes/components/SeasonalSuitabilityPanel.jsx';
+import {
+    loadRegionalPreference,
+    saveRegionalPreference,
+    scoreRecipeForSeason,
+} from '../features/recipes/utils/seasonalRegional.js';
 
 export default function Recipes() {
     const { data } = useDatabase();
+    const [searchParams, setSearchParams] = useSearchParams();
     const recipes = data.recipes || [];
     const liquidDensities = data.liquidIngredientDensities || [];
 
     const recipeCategories = [
         { category_id: null, name: 'Tất Cả Món', icon: 'grid' },
-        ...data.categories
-            .filter((c) => data.recipes.some((r) => r.category_id === c.category_id))
-            .map((c) => ({ ...c, icon: 'leaf' })),
+        ...data.categories.map((c) => ({ ...c, icon: 'leaf' })),
     ];
     const recipeDietLabels = data.diets.map((d) => ({ ...d, icon: 'leaf', tone: 'green' }));
     const { diet } = useOutletContext();
@@ -35,16 +31,50 @@ export default function Recipes() {
     const [category, setCategory] = useState(null);
     const [matchDiet, setMatchDiet] = useState(false);
     const [selectedRecipe, setSelectedRecipe] = useState(null);
-    const filtered = filterRecipes(recipes, {
-        query,
-        category_id: category,
-        matchDiet,
-        diet_type_id: diet.diet_type_id,
-    });
 
-    /**
-     * Calculate total calories for a recipe
-     */
+    // REQ-USR-13: Seasonal & Regional preference
+    const [regionalPref, setRegionalPref] = useState(() => loadRegionalPreference());
+    const [prioritizeSeasonal, setPrioritizeSeasonal] = useState(true);
+
+    const handleChangeRegion = (region) => {
+        const next = { ...regionalPref, region };
+        setRegionalPref(next);
+        saveRegionalPreference(next);
+    };
+
+    const handleChangeSeason = (season) => {
+        const next = { ...regionalPref, season };
+        setRegionalPref(next);
+        saveRegionalPreference(next);
+    };
+
+    // Deep-link support from Fridge Recognition (REQ-USR-10): /cong-thuc?id=123
+    useEffect(() => {
+        const idParam = searchParams.get('id');
+        if (!idParam || !recipes.length) return;
+        const found = recipes.find((r) => String(r.recipe_id) === String(idParam));
+        if (found) {
+            setSelectedRecipe(found);
+            setSearchParams({}, { replace: true });
+        }
+    }, [searchParams, recipes, setSearchParams]);
+
+    const filtered = useMemo(() => {
+        const base = filterRecipes(recipes, {
+            query,
+            category_id: category,
+            matchDiet,
+            diet_type_id: diet.diet_type_id,
+        });
+        const withSeason = base.map((recipe) => ({
+            recipe,
+            seasonal: scoreRecipeForSeason(recipe, regionalPref.region, regionalPref.season),
+        }));
+        if (prioritizeSeasonal) {
+            withSeason.sort((a, b) => b.seasonal.score - a.seasonal.score);
+        }
+        return withSeason;
+    }, [recipes, query, category, matchDiet, diet.diet_type_id, regionalPref, prioritizeSeasonal]);
 
     return (
         <main className="cx-explore-page flex-grow-1" aria-label="Kho công thức chay">
@@ -59,14 +89,12 @@ export default function Recipes() {
                                 Kho Công Thức Chay Phân Loại Theo Chế Độ
                             </h1>
                             <p>
-                                Mỗi món ăn chỉ gắn các nhãn phù hợp với nguyên liệu trong công
-                                thức.
+                                Mỗi món ăn chỉ gắn các nhãn phù hợp với nguyên liệu trong công thức.
                             </p>
                         </div>
                         <div className="cx-auto-filter">
                             <span>
-                                <i className="bi bi-funnel-fill" aria-hidden="true" /> Khớp chế
-                                độ của tôi:
+                                <i className="bi bi-funnel-fill" aria-hidden="true" /> Khớp chế độ của tôi:
                             </span>
                             <button
                                 type="button"
@@ -74,7 +102,7 @@ export default function Recipes() {
                                 aria-pressed={matchDiet}
                                 onClick={() => setMatchDiet(!matchDiet)}
                             >
-                                {matchDiet ? 'Tắt lộc tự động' : 'Bật lộc tự động'}
+                                {matchDiet ? 'Tắt lọc tự động' : 'Bật lọc tự động'}
                             </button>
                         </div>
                     </div>
@@ -108,9 +136,23 @@ export default function Recipes() {
                         </div>
                     </div>
                 </section>
+
+                <SeasonalSuitabilityPanel
+                    region={regionalPref.region}
+                    season={regionalPref.season}
+                    prioritizeSeasonal={prioritizeSeasonal}
+                    onChangeRegion={handleChangeRegion}
+                    onChangeSeason={handleChangeSeason}
+                    onTogglePrioritize={setPrioritizeSeasonal}
+                    onPickIngredient={(produceName) => setQuery(produceName)}
+                    recipes={recipes}
+                    onSelectRecipe={setSelectedRecipe}
+                />
+
                 <p className="cx-sample-note">Tìm thấy {filtered.length} món.</p>
+                <RelatedContent keyword={query} title="Video & bài viết liên quan đến từ khóa" />
                 <div className="row g-4">
-                    {filtered.map((recipe) => {
+                    {filtered.map(({ recipe, seasonal }) => {
                         const totalCalories = calculateTotalCalories(recipe, liquidDensities);
                         return (
                             <div className="col-12 col-md-6 col-xl-4" key={recipe.recipe_id}>
@@ -128,6 +170,14 @@ export default function Recipes() {
                                         </span>
                                     </div>
                                     <div className="cx-recipe-body">
+                                        {seasonal.badgeLabel && (
+                                            <div className="mb-1">
+                                                <span className="badge bg-success bg-opacity-10 text-success border border-success-subtle fw-normal">
+                                                    <i className="bi bi-sun me-1" aria-hidden="true" />
+                                                    {seasonal.badgeLabel}
+                                                </span>
+                                            </div>
+                                        )}
                                         <h2>{recipe.recipe_name}</h2>
                                         <p>{recipe.description}</p>
                                         <div className="cx-diet-tags">
@@ -175,7 +225,7 @@ export default function Recipes() {
                     <div className="cx-empty-state">
                         <i className="bi bi-search" aria-hidden="true" />
                         <h2>Chưa tìm thấy món phù hợp</h2>
-                        <p>Thử đổi từ khóa, loại món hoặc bộ lộc chế độ ăn.</p>
+                        <p>Thử đổi từ khóa, loại món hoặc bộ lọc chế độ ăn.</p>
                         <button
                             type="button"
                             className="btn btn-success"
@@ -185,7 +235,7 @@ export default function Recipes() {
                                 setMatchDiet(false);
                             }}
                         >
-                            Xóa bộ lộc
+                            Xóa bộ lọc
                         </button>
                     </div>
                 )}
@@ -229,9 +279,9 @@ export default function Recipes() {
 
                     <h3 className="h6 fw-bold mt-4">Cách chế biến</h3>
                     <RecipeInstructions instructions={selectedRecipe.instructions} />
+                    <RelatedContent keyword={recipeKeyword(selectedRecipe.recipe_name)} />
                 </ContentDialog>
             )}
         </main>
     );
-
 }

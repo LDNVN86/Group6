@@ -5,7 +5,7 @@ import { AppError } from '../../middleware/error.middleware.js';
 import { requireRole, ROLES } from '../../middleware/rbac.middleware.js';
 
 export function isAdminMockMode() {
-  return env.ADMIN_MOCK_MODE === 'true' || !env.DATABASE_URL;
+  return env.NODE_ENV !== 'production' && env.ADMIN_MOCK_MODE === 'true';
 }
 
 /**
@@ -20,8 +20,7 @@ export function isAdminMockMode() {
  *     - 'mock-admin-token'  -> allowed as mock Admin (role 1)
  *     - 'mock-member-token' -> 403 Forbidden
  *     - valid JWT           -> verifies role === 1
- * - No auth headers in mock mode -> defaults to Mock Admin (userId: 1, role: 1)
- *   for fast Postman/UI testing.
+ * - No credentials: 401.
  */
 export function requireAdminAccess(req, res, next) {
   if (!isAdminMockMode()) {
@@ -77,11 +76,5 @@ export function requireAdminAccess(req, res, next) {
     }
   }
 
-  req.user = {
-    userId: 1,
-    role: ROLES.ADMIN,
-    fullName: 'Group6 Admin',
-    isMock: true,
-  };
-  return next();
+  return next(new AppError('Authentication required', 401));
 }

@@ -4,7 +4,7 @@ import helmet from 'helmet';
 import { env } from './config/env.js';
 import { errorHandler } from './middleware/error.middleware.js';
 import adminRouter from './modules/admin/admin.routes.js';
-import aiRouter from './modules/ai/ai.routes.js';
+import aiRouter, { aiGenerationsRouter, aiLogsRouter, guestQuotasRouter } from './modules/ai/ai.routes.js';
 import authRouter from './modules/auth/auth.routes.js';
 import { listDietTypesHandler } from './modules/categories/categories.controller.js';
 import categoriesRouter from './modules/categories/categories.routes.js';
@@ -17,9 +17,11 @@ import {
   listIngredientsHandler,
   listRecipesHandler,
 } from './modules/nutrition/nutrition.controller.js';
+import notificationsRouter from './modules/notifications/notifications.routes.js';
 import nutritionRouter from './modules/nutrition/nutrition.routes.js';
 import postsRouter from './modules/posts/posts.routes.js';
 import restaurantsRouter from './modules/restaurants/restaurants.routes.js';
+import { createUploadRouter, createUploadsStatic } from './modules/uploads/uploads.routes.js';
 import usersRouter from './modules/users/users.routes.js';
 import workspaceRouter from './modules/workspace/workspace.routes.js';
 import { sendError, sendSuccess } from './utils/response.js';
@@ -49,9 +51,15 @@ function createApiRouter() {
   api.use('/meal-plans', mealPlansRouter);
   api.use('/food-diary', foodDiaryRouter);
   api.use('/ai', aiRouter);
+  api.use('/ai-generations', aiGenerationsRouter);
+  api.use('/ai-logs', aiLogsRouter);
+  api.use('/guest-quotas', guestQuotasRouter);
   api.use('/posts', postsRouter);
   api.use('/restaurants', restaurantsRouter);
   api.use('/workspace', workspaceRouter);
+  api.use('/notifications', notificationsRouter);
+  api.use('/upload', createUploadRouter());
+  api.use('/uploads', createUploadsStatic());
   api.use('/', interactionsRouter);
 
   // Exact api-spec.md top-level aliases

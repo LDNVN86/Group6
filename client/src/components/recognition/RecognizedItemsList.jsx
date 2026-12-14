@@ -2,6 +2,7 @@
 import { Card, Badge, ProgressBar, Row, Col, Alert } from 'react-bootstrap';
 
 const FRESHNESS_CONFIG = {
+  UNKNOWN: { label: 'Chưa xác định độ tươi', variant: 'secondary', icon: 'bi-question-circle' },
   FRESH: { label: 'Tươi mới', variant: 'success', icon: 'bi-check-circle-fill' },
   GOOD: { label: 'Dùng tốt', variant: 'primary', icon: 'bi-shield-check' },
   EXPIRING_SOON: { label: 'Cần dùng sớm', variant: 'warning', icon: 'bi-exclamation-circle-fill' },
@@ -37,7 +38,7 @@ export default function RecognizedItemsList({ items = [] }) {
 
       <Row className="g-3">
         {items.map((item, idx) => {
-          const config = FRESHNESS_CONFIG[item.freshnessStatus] || FRESHNESS_CONFIG.GOOD;
+          const config = FRESHNESS_CONFIG[item.freshnessStatus] || FRESHNESS_CONFIG.UNKNOWN;
 
           return (
             <Col xs={12} md={6} key={item.id || idx}>
@@ -58,7 +59,7 @@ export default function RecognizedItemsList({ items = [] }) {
                     </Badge>
                   </div>
 
-                  <div className="mb-2">
+                  {Number.isFinite(item.freshnessScore) && <div className="mb-2">
                     <div className="d-flex justify-content-between small text-muted mb-1">
                       <span>Độ tươi:</span>
                       <span className="fw-semibold">{item.freshnessScore}/100</span>
@@ -69,7 +70,7 @@ export default function RecognizedItemsList({ items = [] }) {
                       style={{ height: '6px' }}
                       aria-label={`Điểm độ tươi của ${item.detectedName}: ${item.freshnessScore}%`}
                     />
-                  </div>
+                  </div>}
 
                   <div className="small text-muted mb-2">
                     {item.quantityEstimate && (

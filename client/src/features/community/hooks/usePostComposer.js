@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { validatePostAttachments } from '../../../utils/postAttachments.js';
+import { validateImageFile, validatePostAttachments, validateVideoFile } from '../../../utils/postAttachments.js';
 import { savePost, uploadPostMedia } from '../../../services/communityService.js';
 
 export function extractYouTubeId(url) {
@@ -99,12 +99,9 @@ export function usePostComposer({ post = {}, onSaved }) {
     event.target.value = '';
     if (!file) return;
 
-    if (!file.type.startsWith('video/')) {
-      setError('Vui lòng chọn một tệp video hợp lệ (MP4, WebM, OGG).');
-      return;
-    }
-    if (file.size > 50 * 1024 * 1024) {
-      setError('Dung lượng tệp video vượt quá giới hạn 50MB.');
+    const videoProblem = validateVideoFile(file);
+    if (videoProblem) {
+      setError(videoProblem);
       return;
     }
 
@@ -134,12 +131,9 @@ export function usePostComposer({ post = {}, onSaved }) {
     event.target.value = '';
     if (!file) return;
 
-    if (!file.type.startsWith('image/')) {
-      setError('Vui lòng chọn một tệp hình ảnh hợp lệ làm ảnh bìa.');
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      setError('Dung lượng ảnh bìa vượt quá giới hạn 10MB.');
+    const imageProblem = validateImageFile(file);
+    if (imageProblem) {
+      setError(imageProblem);
       return;
     }
 

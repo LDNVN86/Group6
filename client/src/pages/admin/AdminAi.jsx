@@ -3,16 +3,36 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useDatabase } from '../../hooks/useDatabase.js';
 import {
-  adminClearChatCache, adminGetGuestQuota, adminListLogs, adminLogStats, adminResetGuestQuota,
+  adminGetGuestQuota, adminListLogs, adminLogStats, adminResetGuestQuota,
 } from '../../services/aiApi.js';
 import { friendlyAiError } from '../../utils/aiHelpers.js';
 
 const ADMIN_ROLE = 1;
 const GUEST_ID_PATTERN = /^guest:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const FEATURES = [['', 'Tất cả chức năng'], ['chatbot', 'Chatbot'], ['mealPlanner', 'Thực đơn'], ['other', 'Khác']];
-const FEATURE_LABEL = { chatbot: 'Chatbot', mealPlanner: 'Thực đơn', other: 'Khác' };
+const FEATURES = [
+  ['', 'Tất cả chức năng'],
+  ['chatbot', 'Chatbot'],
+  ['mealPlanner', 'Thực đơn'],
+  ['moderation', 'Kiểm duyệt'],
+  ['recommendation', 'Gợi ý'],
+  ['vision', 'Quét nguyên liệu'],
+  ['videoSummary', 'Tóm tắt video'],
+  ['other', 'Khác'],
+];
+const FEATURE_LABEL = {
+  chatbot: 'Chatbot',
+  mealPlanner: 'Thực đơn',
+  moderation: 'Kiểm duyệt',
+  recommendation: 'Gợi ý',
+  vision: 'Quét nguyên liệu',
+  videoSummary: 'Tóm tắt video',
+  other: 'Khác',
+};
 const LOG_STATUS = {
-  SUCCESS: ['text-bg-success', 'Thành công'], ERROR: ['text-bg-danger', 'Lỗi'],
+  SUCCESS: ['text-bg-success', 'Thành công'],
+  WARNING: ['text-bg-warning text-dark', 'Cảnh báo'],
+  ERROR: ['text-bg-danger', 'Lỗi'],
+  FAILED: ['text-bg-danger', 'Lỗi'],
   RESOLVED_BY_ADMIN: ['text-bg-secondary', 'Đã xử lý'],
 };
 
@@ -21,6 +41,7 @@ const dateTime = (value) =>
     ? new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'short', timeStyle: 'medium' }).format(new Date(value))
     : '—';
 const percent = (value) => (value == null ? '—' : `${value.toLocaleString('vi-VN')}%`);
+const latency = (value) => (value == null ? '—' : `${Math.round(value).toLocaleString('vi-VN')} ms`);
 const isoDay = (offset = 0) => {
   const date = new Date(Date.now() + 7 * 3600 * 1000 - offset * 86400000);
   return date.toISOString().slice(0, 10);
@@ -79,7 +100,7 @@ function LogsTab() {
     <section aria-label="Nhật ký AI">
       <Range range={range} onChange={(value) => { setRange(value); setPage(1); }} />
       <div className="cx-admin-filters">
-        <select value={filters.status} onChange={pick('status')} aria-label="Trạng thái"><option value="">Mọi trạng thái</option>{Object.entries(LOG_STATUS).map(([status, [, label]]) => <option key={status} value={status}>{label}</option>)}</select>
+        <select value={filters.status} onChange={pick('status')} aria-label="Trạng thái"><option value="">Mọi trạng thái</option>{Object.entries(LOG_STATUS).filter(([status]) => status !== 'FAILED').map(([status, [, label]]) => <option key={status} value={status}>{label}</option>)}</select>
         <select value={filters.feature} onChange={pick('feature')} aria-label="Chức năng">{FEATURES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
         <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm trong hành động hoặc nội dung lỗi" aria-label="Tìm kiếm" />
         <button type="button" onClick={reload}>Làm mới</button>
@@ -91,18 +112,19 @@ function LogsTab() {
           <p className="cx-admin-count" role="status">{data.total.toLocaleString('vi-VN')} bản ghi · trang {data.page}/{Math.max(data.totalPages, 1)}</p>
           <div className="table-responsive">
             <table className="table table-sm cx-admin-table">
-              <thead><tr><th>Thời gian</th><th>Hành động</th><th>Model</th><th>Trạng thái</th><th>Chi tiết lỗi</th></tr></thead>
+              <thead><tr><th>Thời gian</th><th>Hành động</th><th>Model</th><th>Trạng thái</th><th>Độ trễ</th><th>Chi tiết lỗi</th></tr></thead>
               <tbody>
                 {data.items.map((item) => (
-                  <tr key={item.logId} className={item.action?.startsWith('ADMIN_') ? 'is-admin' : ''}>
+                  <tr key={item.logId} className={item.kind === 'ADMIN' || item.action?.startsWith('ADMIN_') ? 'is-admin' : ''}>
                     <td>{dateTime(item.createdAt)}</td>
                     <td>{item.action}</td>
                     <td>{item.modelName}</td>
                     <td><span className={`badge ${LOG_STATUS[item.status]?.[0] || 'text-bg-secondary'}`}>{LOG_STATUS[item.status]?.[1] || item.status}</span></td>
+                    <td>{latency(item.latencyMs)}</td>
                     <td className="cx-admin-error">{item.errorFeedback || ''}</td>
                   </tr>
                 ))}
-                {!data.items.length && <tr><td colSpan={5} className="text-center text-secondary">Không có bản ghi phù hợp.</td></tr>}
+                {!data.items.length && <tr><td colSpan={6} className="text-center text-secondary">Không có bản ghi phù hợp.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -143,8 +165,10 @@ function StatsTab() {
           <div className="cx-admin-kpis">
             <div><small>Tổng yêu cầu</small><strong>{data.total.toLocaleString('vi-VN')}</strong></div>
             <div><small>Thành công</small><strong className="text-success">{data.success.toLocaleString('vi-VN')}</strong></div>
+            <div><small>Cảnh báo</small><strong className="text-warning">{(data.warning ?? 0).toLocaleString('vi-VN')}</strong></div>
             <div><small>Lỗi</small><strong className="text-danger">{data.error.toLocaleString('vi-VN')}</strong></div>
             <div><small>Tỷ lệ thành công</small><strong>{percent(data.successRate)}</strong></div>
+            <div><small>Độ trễ TB / p95</small><strong>{latency(data.avgLatencyMs)} / {latency(data.p95LatencyMs)}</strong></div>
           </div>
           <h3>Theo ngày</h3>
           {data.byDay.length ? (
@@ -197,7 +221,7 @@ function InterventionTab() {
     <section aria-label="Can thiệp thủ công" className="cx-admin-intervene">
       <div>
         <h3>Hạn mức của khách</h3>
-        <p>Sao chép guestId từ phản hồi /ai/chat/usage trong phiên của khách cần hỗ trợ. Mã có dạng guest:&lt;UUID&gt;, được cấp từ cookie có chữ ký.</p>
+        <p>Sao chép guestId từ phản hồi /ai/chat/usage trong phiên của khách cần hỗ trợ. Mã có dạng guest:&lt;UUID&gt;, do trình duyệt của khách tạo và gửi kèm mỗi yêu cầu AI.</p>
         <div className="cx-admin-filters">
           <input value={guestId} disabled={busy} onChange={(event) => { setGuestId(event.target.value); setQuota(null); }} maxLength={100} placeholder="guest:<UUID>" aria-label="Mã khách" />
           <button type="button" disabled={!validId || busy} onClick={async () => { const result = await run(() => adminGetGuestQuota(id), () => ''); if (result) setQuota(result); }}>Xem hạn mức</button>
@@ -208,14 +232,6 @@ function InterventionTab() {
           }}>Đặt lại hạn mức</button>
         </div>
         {quota && <p className="cx-admin-quota">Khách <strong>{quota.guestId}</strong>: đã dùng {quota.used}/{quota.dailyLimit} lượt, còn {quota.remaining}. Reset lúc {dateTime(quota.resetsAt)}.</p>}
-      </div>
-      <div>
-        <h3>Bộ nhớ đệm chatbot</h3>
-        <p>Xoá các câu trả lời đã lưu, nên làm sau khi đổi prompt hoặc model.</p>
-        <button type="button" className="is-danger" disabled={busy} onClick={async () => {
-          if (!window.confirm('Xoá toàn bộ bộ nhớ đệm câu trả lời của chatbot?')) return;
-          await run(adminClearChatCache, (value) => `Đã xoá ${value.cleared} câu trả lời đã lưu.`);
-        }}>Xoá bộ nhớ đệm</button>
       </div>
       {notice.text && <p className={`alert ${notice.error ? 'alert-danger' : 'alert-success'}`} role={notice.error ? 'alert' : 'status'}>{notice.text}</p>}
       <p className="text-secondary small">Mọi can thiệp được ghi vào nhật ký AI với tên tài khoản Admin.</p>

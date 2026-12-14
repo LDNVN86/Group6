@@ -3,6 +3,13 @@ import { ROLES } from '../../middleware/rbac.middleware.js';
 // import { mockStore, resetMockStore } from './admin.mock.data.js';
 import { prisma } from '../../config/prisma.js';
 import bcrypt from 'bcryptjs';
+import {
+    ERROR_STATUSES,
+    FEATURE_ACTIONS,
+    isAdminAuditAction,
+    queryAiMetrics,
+    resolveFeatureFilter,
+} from '../ai/ai.metrics.js';
 
 function paginate(items, page = 1, limit = 10) {
     const total = items.length;
@@ -159,9 +166,26 @@ async function enrichReport(report) {
     };
 }
 
-async function appendAiAuditLog({ modelName = 'system', action = 'ADMIN_ACTION', status = 'SUCCESS', errorFeedback = null }) {
+async function appendAiAuditLog({
+    modelName = 'system',
+    action = 'ADMIN_ACTION',
+    status = 'SUCCESS',
+    kind,
+    latencyMs = null,
+    accuracyScore = null,
+    errorFeedback = null,
+}) {
+    const resolvedKind = kind ?? (isAdminAuditAction(action, modelName) ? 'ADMIN' : 'AI');
     return prisma.aiLog.create({
-        data: { modelName, action, status, errorFeedback },
+        data: {
+            modelName,
+            action,
+            status,
+            kind: resolvedKind,
+            latencyMs: latencyMs == null ? null : Math.max(0, Math.round(latencyMs)),
+            accuracyScore: accuracyScore == null ? null : accuracyScore,
+            errorFeedback,
+        },
     });
 }
 
@@ -185,12 +209,9 @@ export async function getDashboardOverview() {
         }
     });
 
-    const totalAiLogs = await prisma.aiLog.count();
-    const errorAiLogs = await prisma.aiLog.count({
-        where: {
-            status: 'ERROR'
-        }
-    });
+    const { summary: aiSummary } = await queryAiMetrics();
+    const totalAiLogs = aiSummary.totalRequests;
+    const aiErrorRate = aiSummary.errorRate ?? 0;
     // const avgModelAccuracy =
     //     prisma.aiGeneration.length > 0
     //         ? Number((prisma.aiGeneration.reduce((sum, g) => sum + g.accuracy, 0) / prisma.aiGeneration.length).toFixed(2))
@@ -227,8 +248,10 @@ export async function getDashboardOverview() {
             // }),
             // totalAiModels: await prisma.aiModel.count(),
             aiTotalLogs: totalAiLogs,
-            aiErrorRate: totalAiLogs > 0 ? Number(((errorAiLogs / totalAiLogs) * 100).toFixed(2)) : 0,
-            // aiAverageAccuracy: avgModelAccuracy,
+            aiErrorRate,
+            aiSuccessRate: aiSummary.successRate,
+            aiAvgLatencyMs: aiSummary.avgLatencyMs,
+            aiAvgAccuracy: aiSummary.avgAccuracy,
         },
         charts: {
             postsByType: {
@@ -1335,10 +1358,38 @@ export async function reviewModerationJob(jobId, input, adminUserId) {
         data: { result, applied: input.decision !== 'ESCALATE' },
     });
 
+    // Ground-truth accuracy signal for moderation AI: 1 = admin confirmed removal, 0 = admin restored content.
+    if (input.decision === 'REMOVE' || input.decision === 'APPROVE') {
+        const accuracyScore = input.decision === 'REMOVE' ? 1 : 0;
+        const linkedLogId = Number(job.result?.aiLogId);
+        if (Number.isInteger(linkedLogId) && linkedLogId > 0) {
+            await prisma.aiLog.updateMany({
+                where: { logId: linkedLogId, kind: 'AI' },
+                data: { accuracyScore },
+            });
+        } else {
+            const latestModerationLog = await prisma.aiLog.findFirst({
+                where: {
+                    kind: 'AI',
+                    action: { in: FEATURE_ACTIONS.moderation },
+                    accuracyScore: null,
+                },
+                orderBy: [{ createdAt: 'desc' }, { logId: 'desc' }],
+            });
+            if (latestModerationLog) {
+                await prisma.aiLog.update({
+                    where: { logId: latestModerationLog.logId },
+                    data: { accuracyScore },
+                });
+            }
+        }
+    }
+
     await appendAiAuditLog({
         modelName: 'moderation-guard-v1',
         action: `ADMIN_REVIEW_${input.decision}`,
-        status: 'SUCCESS',
+        status: 'RESOLVED_BY_ADMIN',
+        kind: 'ADMIN',
         errorFeedback: input.note ?? `Admin reviewed moderation job ${jobId} -> ${input.decision}`,
     });
 
@@ -1363,89 +1414,64 @@ export async function deleteModerationJob(jobId) {
 // ==========================================
 // 6. AI MONITOR - METRICS & LOGS (AdminAiMonitorTab)
 // ==========================================
-export async function getAiMonitorMetrics() {
-    const logs = await prisma.aiLog.findMany();
-    const totalRequests = logs.length;
-    const successCount = logs.filter((l) => l.status === 'SUCCESS').length;
-    const warningCount = logs.filter((l) => l.status === 'WARNING').length;
-    const errorCount = logs.filter((l) => l.status === 'ERROR').length;
-    const avgLatencyMs =
-        totalRequests > 0 ? Math.round(logs.reduce((acc, l) => acc + (l.latencyMs ?? 0), 0) / totalRequests) : 0;
-    const avgAccuracy =
-        totalRequests > 0
-            ? Number(((logs.reduce((acc, l) => acc + (l.accuracyScore ?? 0), 0) / totalRequests) * 100).toFixed(2))
-            : 0;
-
-    const byModelMap = new Map();
-    for (const log of logs) {
-        const entry = byModelMap.get(log.modelName) ?? {
-            modelName: log.modelName,
-            total: 0,
-            success: 0,
-            warning: 0,
-            error: 0,
-            latencySum: 0,
-            accuracySum: 0,
-        };
-        entry.total += 1;
-        if (log.status === 'SUCCESS') entry.success += 1;
-        if (log.status === 'WARNING') entry.warning += 1;
-        if (log.status === 'ERROR') entry.error += 1;
-        entry.latencySum += log.latencyMs ?? 0;
-        entry.accuracySum += log.accuracyScore ?? 0;
-        byModelMap.set(log.modelName, entry);
-    }
-
-    const byModel = Array.from(byModelMap.values()).map((entry) => ({
-        modelName: entry.modelName,
-        totalRequests: entry.total,
-        successCount: entry.success,
-        warningCount: entry.warning,
-        errorCount: entry.error,
-        successRate: Number(((entry.success / entry.total) * 100).toFixed(2)),
-        avgLatencyMs: Math.round(entry.latencySum / entry.total),
-        avgAccuracy: Number(((entry.accuracySum / entry.total) * 100).toFixed(2)),
-    }));
-
-    return {
-        summary: {
-            totalRequests,
-            successCount,
-            warningCount,
-            errorCount,
-            successRate: totalRequests > 0 ? Number(((successCount / totalRequests) * 100).toFixed(2)) : 0,
-            errorRate: totalRequests > 0 ? Number(((errorCount / totalRequests) * 100).toFixed(2)) : 0,
-            avgLatencyMs,
-            avgAccuracy,
-        },
-        byModel,
-    };
+export async function getAiMonitorMetrics(filters = {}) {
+    return queryAiMetrics(filters);
 }
 
 export async function listAiLogs(query) {
-    let items = await prisma.aiLog.findMany();
-    if (query.modelName) {
-        const kw = query.modelName.toLowerCase();
-        items = items.filter((l) => l.modelName.toLowerCase().includes(kw));
-    }
-    if (query.action) {
-        const kw = query.action.toLowerCase();
-        items = items.filter((l) => l.action.toLowerCase().includes(kw));
-    }
-    if (query.status) {
-        items = items.filter((l) => l.status === query.status);
-    }
-    if (query.search) {
-        const kw = query.search.toLowerCase();
-        items = items.filter(
-            (l) =>
-                l.modelName.toLowerCase().includes(kw) ||
-                l.action.toLowerCase().includes(kw) ||
-                (l.errorFeedback ?? '').toLowerCase().includes(kw),
-        );
-    }
-    items.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
-    return paginate(items, query.page, query.limit);
+    const createdAt = {};
+    if (query.dateFrom) createdAt.gte = new Date(`${query.dateFrom}T00:00:00+07:00`);
+    if (query.dateTo) createdAt.lte = new Date(`${query.dateTo}T23:59:59.999+07:00`);
+
+    const featureSpec = resolveFeatureFilter(query.feature ?? query.action);
+    const actionWhere = featureSpec
+        ? featureSpec.mode === 'in'
+            ? { in: featureSpec.actions }
+            : featureSpec.mode === 'notIn'
+                ? { notIn: featureSpec.actions }
+                : { contains: query.feature ?? query.action, mode: 'insensitive' }
+        : undefined;
+
+    const where = {
+        ...(query.dateFrom || query.dateTo ? { createdAt } : {}),
+        ...(query.kind ? { kind: query.kind } : {}),
+        ...(query.modelName ? { modelName: { contains: query.modelName, mode: 'insensitive' } } : {}),
+        ...(actionWhere ? { action: actionWhere } : {}),
+        ...(query.status
+            ? { status: ERROR_STATUSES.includes(query.status) ? { in: ERROR_STATUSES } : query.status }
+            : {}),
+        ...(query.search
+            ? {
+                  OR: [
+                      { modelName: { contains: query.search, mode: 'insensitive' } },
+                      { action: { contains: query.search, mode: 'insensitive' } },
+                      { errorFeedback: { contains: query.search, mode: 'insensitive' } },
+                  ],
+              }
+            : {}),
+    };
+
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 10;
+    const [items, total] = await Promise.all([
+        prisma.aiLog.findMany({
+            where,
+            orderBy: [{ createdAt: 'desc' }, { logId: 'desc' }],
+            skip: (page - 1) * limit,
+            take: limit,
+        }),
+        prisma.aiLog.count({ where }),
+    ]);
+
+    return {
+        items,
+        pagination: {
+            page,
+            limit,
+            total,
+            totalPages: Math.max(1, Math.ceil(total / limit)),
+        },
+    };
 }
 
 export async function getAiLogById(logId) {
@@ -1473,6 +1499,8 @@ export async function updateAiLog(logId, input) {
         where: { logId: logId },
         data: {
             ...(input.status !== undefined ? { status: input.status } : {}),
+            ...(input.latencyMs !== undefined ? { latencyMs: input.latencyMs } : {}),
+            ...(input.accuracyScore !== undefined ? { accuracyScore: input.accuracyScore } : {}),
             ...(input.errorFeedback !== undefined ? { errorFeedback: input.errorFeedback } : {}),
         },
     });
@@ -1498,28 +1526,30 @@ export async function deleteAiLog(logId) {
 // 7. AI MANAGEMENT - MODELS & GENERATIONS (AdminAi)
 // ==========================================
 // AI model configuration has no dedicated table in this schema. The read side is
-// derived from the AiLog stream so the admin monitor can still list models.
-export async function listAiModels() {
-    const logs = await prisma.aiLog.findMany();
-    const byModel = new Map();
-    for (const log of logs) {
-        const entry = byModel.get(log.modelName) ?? {
-            id: log.modelName,
-            key: log.modelName,
-            modelName: log.modelName,
-            name: log.modelName,
-            totalRequests: 0,
-            successCount: 0,
-            errorCount: 0,
+// derived from the shared SQL metrics aggregation so model cards and KPI bar agree.
+export async function listAiModels(filters = {}) {
+    const { byModel } = await queryAiMetrics(filters);
+    return byModel
+        .map((entry) => ({
+            id: entry.modelName,
+            key: entry.modelName,
+            modelName: entry.modelName,
+            name: entry.modelName,
+            totalRequests: entry.totalRequests,
+            successCount: entry.successCount,
+            warningCount: entry.warningCount,
+            errorCount: entry.errorCount,
+            successRate: entry.successRate,
+            warningRate: entry.warningRate,
+            errorRate: entry.errorRate,
+            avgLatencyMs: entry.avgLatencyMs,
+            p95LatencyMs: entry.p95LatencyMs,
+            avgAccuracy: entry.avgAccuracy,
+            accuracySampleCount: entry.accuracySampleCount,
             enabled: true,
             status: 'ACTIVE',
-        };
-        entry.totalRequests += 1;
-        if (log.status === 'SUCCESS') entry.successCount += 1;
-        if (log.status === 'ERROR') entry.errorCount += 1;
-        byModel.set(log.modelName, entry);
-    }
-    return Array.from(byModel.values()).sort((a, b) => a.modelName.localeCompare(b.modelName));
+        }))
+        .sort((a, b) => a.modelName.localeCompare(b.modelName));
 }
 
 export async function getAiModelById(modelId) {
@@ -1698,12 +1728,21 @@ export async function getSystemHealth() {
 }
 
 export async function interveneAi(input = {}) {
+    const targetLogId = Number(input.logId);
+    if (Number.isInteger(targetLogId) && targetLogId > 0) {
+        // Human correction means the original AI execution output was incorrect (accuracy = 0).
+        await prisma.aiLog.updateMany({
+            where: { logId: targetLogId, kind: 'AI' },
+            data: { accuracyScore: 0 },
+        });
+    }
     return appendAiAuditLog({
         modelName: input.modelName ?? 'system',
         action: input.action
             ? `ADMIN_INTERVENTION_${String(input.action).toUpperCase()}`
             : 'ADMIN_INTERVENTION',
-        status: 'SUCCESS',
+        status: 'RESOLVED_BY_ADMIN',
+        kind: 'ADMIN',
         errorFeedback: input.note ?? null,
     });
 }
