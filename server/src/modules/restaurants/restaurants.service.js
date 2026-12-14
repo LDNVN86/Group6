@@ -14,6 +14,7 @@ const restaurantInclude = {
           recipe_name: true,
           description: true,
           image_url: true,
+          prep_time: true,
           total_calories: true,
         },
       },
@@ -61,14 +62,18 @@ function formatRestaurant(restaurant, userLat, userLng) {
       ? calculateHaversineKm(userLat, userLng, latitude, longitude)
       : null;
 
-  const menu = (restaurant.restaurant_recipes ?? []).map((item) => ({
+  const menu = (restaurant.restaurant_recipes ?? []).map((item, index) => ({
     recipe_id: item.recipe_id,
     recipe_name: item.recipe.recipe_name,
     description: item.recipe.description,
     image_url: item.recipe.image_url,
+    prep_time: item.recipe.prep_time ?? 0,
     total_calories: item.recipe.total_calories,
     price: item.price?.price !== undefined && item.price?.price !== null ? Number(item.price.price) : null,
+    is_best_seller: index < 2,
   }));
+
+  const best_sellers = menu.filter((dish) => dish.is_best_seller);
 
   const { restaurant_recipes: _ignored, ...rest } = restaurant;
 
@@ -78,6 +83,7 @@ function formatRestaurant(restaurant, userLat, userLng) {
     longitude,
     ...(distance_km !== null ? { distance_km } : {}),
     menu,
+    best_sellers,
   };
 }
 
@@ -275,7 +281,31 @@ export async function getRestaurantById(restaurantId) {
     throw new AppError('Restaurant not found', 404);
   }
 
-  return formatRestaurant(restaurant);
+  const city = restaurant.details?.city;
+  const relatedCandidates = await prisma.restaurant.findMany({
+    where: {
+      restaurant_id: { not: restaurantId },
+      status: 'APPROVED',
+    },
+    include: restaurantInclude,
+    orderBy: [{ rating: 'desc' }, { restaurant_id: 'asc' }],
+    take: 12,
+  });
+
+  const related_restaurants = relatedCandidates
+    .sort((a, b) => {
+      const aSameCity = city && a.details?.city === city ? 1 : 0;
+      const bSameCity = city && b.details?.city === city ? 1 : 0;
+      if (aSameCity !== bSameCity) return bSameCity - aSameCity;
+      return (b.rating ?? 0) - (a.rating ?? 0);
+    })
+    .slice(0, 4)
+    .map((item) => formatRestaurant(item));
+
+  return {
+    ...formatRestaurant(restaurant),
+    related_restaurants,
+  };
 }
 
 /**

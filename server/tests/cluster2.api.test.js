@@ -266,6 +266,15 @@ describe('BE Cluster 2 APIs (posts, interactions, restaurants)', () => {
       assert.ok(suggestRes.body.data.items.length >= 1);
       assert.ok(Array.isArray(suggestRes.body.data.items[0].matched_dishes));
       assert.ok(suggestRes.body.data.items[0].matched_dishes.length >= 1);
+
+      const targetId = listRes.body.data.items[0].restaurant_id;
+      const detailRes = await api(`/restaurants/${targetId}`);
+      assert.equal(detailRes.status, 200);
+      assert.ok(Array.isArray(detailRes.body.data.menu));
+      assert.ok(Array.isArray(detailRes.body.data.best_sellers));
+      assert.ok(detailRes.body.data.best_sellers.every((d) => d.is_best_seller === true));
+      assert.ok(Array.isArray(detailRes.body.data.related_restaurants));
+      assert.ok(detailRes.body.data.related_restaurants.every((r) => r.restaurant_id !== targetId));
     });
 
     it('submits a restaurant review and recalculates average rating', async () => {
