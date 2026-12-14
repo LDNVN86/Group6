@@ -168,7 +168,7 @@ describe('AI provider instrumentation (SUCCESS / WARNING / ERROR + latencyMs)', 
     assert.equal(reply.reply, 'Đậu hũ và đậu lăng giàu đạm thực vật.');
     assert.equal(recordedLogs.length, 1);
     assert.equal(recordedLogs[0].status, 'SUCCESS');
-    assert.equal(recordedLogs[0].modelName, 'gemini-2.0-flash');
+    assert.equal(recordedLogs[0].modelName, 'gemini-3.5-flash-lite');
     assert.equal(recordedLogs[0].errorFeedback, null);
     assert.equal(typeof recordedLogs[0].latencyMs, 'number');
     assert.ok(recordedLogs[0].latencyMs >= 0);

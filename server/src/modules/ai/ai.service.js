@@ -14,7 +14,7 @@ import {
 // REQ-NFR-03: every AI answer carries this notice.
 export const MEDICAL_DISCLAIMER =
   'Lưu ý: thông tin dinh dưỡng chỉ mang tính tham khảo, không thay thế tư vấn của bác sĩ hoặc chuyên gia dinh dưỡng.';
-const DEFAULT_MODEL = 'gemini-2.0-flash';
+const DEFAULT_MODEL = env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const FALLBACK_MODEL = 'fallback-nutrition-v1';
 const DIET_LABEL = {
   vegan: 'thuần chay (vegan)',
