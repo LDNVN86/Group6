@@ -341,26 +341,14 @@ export const adminService = {
   updateCategory: (categoryId, data) => apiClient.patch(`/admin/categories/${categoryId}`, data),
   deleteCategory: (categoryId) => apiClient.delete(`/admin/categories/${categoryId}`),
 
-<<<<<<< HEAD
-  // Danh mục & chế độ ăn: DietType (kiểu ăn chay)
-  getDietTypes: async (params = {}) => ({
-    data: (await apiClient.get('/admin/diet-types', { params: cleanParams(params) }))?.data ?? [],
-  }),
-  createDietType: (data) => apiClient.post('/admin/diet-types', data),
-  updateDietType: (dietTypeId, data) => apiClient.patch(`/admin/diet-types/${dietTypeId}`, data),
-  deleteDietType: (dietTypeId) => apiClient.delete(`/admin/diet-types/${dietTypeId}`),
 
-  // FE-05: Kiểm duyệt nội dung gắn cờ AI
-  getAiFlaggedContent: async (signal) => {
-    const jobs = await fetchModerationJobs({ reviewStatus: 'PENDING_REVIEW', signal });
-=======
   // FE-05: Kiểm duyệt nội dung gắn cờ AI (REQ-ADM-05)
   getAiFlaggedContent: async (signal, { reviewStatus = 'PENDING_REVIEW', severity = '', search = '' } = {}) => {
     const jobs = await fetchModerationJobs({
       ...cleanParams({ reviewStatus, severity, search }),
       signal,
     });
->>>>>>> origin/main
+
     const posts = jobs
       .filter((job) => job.postId)
       .map((job) => {
