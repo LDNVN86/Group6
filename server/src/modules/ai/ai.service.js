@@ -4,6 +4,12 @@ import { AppError } from '../../middleware/error.middleware.js';
 import { GUEST_DAILY_CHAT_LIMIT, getVietnamQuotaDate, nextQuotaReset } from '../../middleware/guestQuota.middleware.js';
 import { calculateBmi } from '../nutrition/nutrition.service.js';
 import { matchesAnyTerm, normalizeText } from './ai.mealPlanner.js';
+import {
+  ERROR_STATUSES,
+  isAdminAuditAction,
+  queryAiMetrics,
+  resolveFeatureFilter,
+} from './ai.metrics.js';
 
 // REQ-NFR-03: every AI answer carries this notice.
 export const MEDICAL_DISCLAIMER =
@@ -17,27 +23,59 @@ const DIET_LABEL = {
   lacto_ovo: 'chay có trứng và sữa (lacto-ovo)',
   buddhist: 'chay Phật giáo (kiêng ngũ vị tân)',
 };
-const FEATURE_ACTIONS = { chatbot: ['CHAT', 'NUTRITION_CHAT'], mealPlanner: ['MEAL_PLAN', 'MEAL_PLAN_GENERATION'] };
-// Older log rows use FAILED where newer ones use ERROR; both count as errors.
-const ERROR_STATUSES = ['ERROR', 'FAILED'];
 
 /** Best-effort audit trail for the admin AI monitor (REQ-ADM-04); never breaks the user request. */
-export async function logAiUsage({ modelName, action, status = 'SUCCESS', errorFeedback = null }) {
+export async function logAiUsage(
+  {
+    modelName,
+    action,
+    status = 'SUCCESS',
+    kind,
+    latencyMs = null,
+    accuracyScore = null,
+    errorFeedback = null,
+  },
+  db = prisma,
+) {
   try {
-    await prisma.aiLog.create({ data: { modelName, action, status, errorFeedback } });
+    const resolvedKind = kind ?? (isAdminAuditAction(action, modelName) ? 'ADMIN' : 'AI');
+    await db.aiLog.create({
+      data: {
+        modelName,
+        action,
+        status,
+        kind: resolvedKind,
+        latencyMs: latencyMs == null ? null : Math.max(0, Math.round(latencyMs)),
+        accuracyScore: accuracyScore == null ? null : accuracyScore,
+        errorFeedback,
+      },
+    });
   } catch {
     /* logging must not fail the request */
   }
 }
 
-async function callGeminiIfConfigured(systemPrompt, history, userMessage) {
-  if (!env.GEMINI_API_KEY) return null;
+export async function callGeminiIfConfigured(
+  systemPrompt,
+  history,
+  userMessage,
+  { fetchImpl = fetch, apiKey = env.GEMINI_API_KEY, timeoutMs = 20000 } = {},
+) {
+  const startedAt = Date.now();
+  if (!apiKey) {
+    return {
+      text: null,
+      usedFallback: true,
+      providerError: 'GEMINI_API_KEY is not configured',
+      latencyMs: Date.now() - startedAt,
+    };
+  }
   try {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${DEFAULT_MODEL}:generateContent`;
-    const response = await fetch(url, {
+    const response = await fetchImpl(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-      signal: AbortSignal.timeout(20000),
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({
         system_instruction: { parts: [{ text: systemPrompt }] },
         contents: [
@@ -49,11 +87,34 @@ async function callGeminiIfConfigured(systemPrompt, history, userMessage) {
         ],
       }),
     });
-    if (!response.ok) return null;
+    const latencyMs = Date.now() - startedAt;
+    if (!response.ok) {
+      return {
+        text: null,
+        usedFallback: true,
+        providerError: `Gemini HTTP ${response.status}`,
+        latencyMs,
+      };
+    }
     const data = await response.json();
-    return data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || null;
-  } catch {
-    return null;
+    const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || null;
+    if (!text) {
+      return {
+        text: null,
+        usedFallback: true,
+        providerError: 'Gemini returned an empty response',
+        latencyMs,
+      };
+    }
+    return { text, usedFallback: false, providerError: null, latencyMs };
+  } catch (err) {
+    const isTimeout = err?.name === 'TimeoutError' || err?.name === 'AbortError';
+    return {
+      text: null,
+      usedFallback: true,
+      providerError: isTimeout ? 'Gemini request timed out' : (err?.message || 'Gemini provider error'),
+      latencyMs: Date.now() - startedAt,
+    };
   }
 }
 
@@ -77,82 +138,106 @@ function fallbackReply({ message, bmiContext, alternatives, allergyNames }) {
   return reply;
 }
 
-export async function chatWithNutritionAi(input, userId) {
-  let allergyNames = [];
-  let bmiContext = '';
-  if (userId) {
-    const [profile, allergies] = await Promise.all([
-      prisma.healthProfile.findUnique({ where: { user_id: userId } }),
-      prisma.userAllergy.findMany({
-        where: { user_id: userId },
-        include: { ingredient: { select: { name: true } } },
-      }),
-    ]);
-    allergyNames = allergies.map((a) => a.ingredient.name);
-    if (profile?.height && profile?.weight) {
-      const { bmi } = calculateBmi(profile.height, profile.weight);
-      bmiContext = `BMI ${bmi}, cao ${profile.height} cm, nặng ${profile.weight} kg, mục tiêu: ${profile.health_goal ?? 'giữ sức khỏe'}.`;
+export async function chatWithNutritionAi(input, userId, deps = {}) {
+  const db = deps.db ?? prisma;
+  const recordLog = deps.logAiUsage ?? ((payload) => logAiUsage(payload, db));
+  const startedAt = Date.now();
+  try {
+    let allergyNames = [];
+    let bmiContext = '';
+    if (userId) {
+      const [profile, allergies] = await Promise.all([
+        db.healthProfile.findUnique({ where: { user_id: userId } }),
+        db.userAllergy.findMany({
+          where: { user_id: userId },
+          include: { ingredient: { select: { name: true } } },
+        }),
+      ]);
+      allergyNames = allergies.map((a) => a.ingredient.name);
+      if (profile?.height && profile?.weight) {
+        const { bmi } = calculateBmi(profile.height, profile.weight);
+        bmiContext = `BMI ${bmi}, cao ${profile.height} cm, nặng ${profile.weight} kg, mục tiêu: ${profile.health_goal ?? 'giữ sức khỏe'}.`;
+      }
     }
-  }
-  const allergyTerms = allergyNames.map(normalizeText);
-  // Ingredient substitution hints from our own data, never suggesting a declared allergen.
-  const keyword = input.message.slice(0, 40);
-  const alternatives = (
-    await prisma.ingredientAlternative.findMany({
-      where: {
-        OR: [
-          { original: { contains: keyword, mode: 'insensitive' } },
-          { keywords: { contains: keyword, mode: 'insensitive' } },
-        ],
-      },
-      take: 3,
-    })
-  ).filter((item) => !matchesAnyTerm(item.description, allergyTerms));
+    const allergyTerms = allergyNames.map(normalizeText);
+    // Ingredient substitution hints from our own data, never suggesting a declared allergen.
+    const keyword = input.message.slice(0, 40);
+    const alternatives = (
+      await db.ingredientAlternative.findMany({
+        where: {
+          OR: [
+            { original: { contains: keyword, mode: 'insensitive' } },
+            { keywords: { contains: keyword, mode: 'insensitive' } },
+          ],
+        },
+        take: 3,
+      })
+    ).filter((item) => !matchesAnyTerm(item.description, allergyTerms));
 
-  const systemPrompt = [
-    'Bạn là Trợ Lý ChayXanh, trợ lý dinh dưỡng cho người ăn chay và thuần chay. Luôn trả lời bằng tiếng Việt, ngắn gọn, thực tế, thân thiện.',
-    'Chỉ tư vấn dinh dưỡng và nấu ăn chay; không chẩn đoán hay kê đơn điều trị bệnh, hãy khuyên người dùng gặp bác sĩ khi có vấn đề sức khỏe.',
-    input.dietaryType ? `Chế độ ăn của người dùng: ${DIET_LABEL[input.dietaryType] ?? input.dietaryType}.` : '',
-    bmiContext ? `Hồ sơ người dùng: ${bmiContext}` : '',
-    allergyNames.length > 0
-      ? `QUAN TRỌNG: người dùng dị ứng với: ${allergyNames.join(', ')}. Tuyệt đối không gợi ý các nguyên liệu này.`
-      : '',
-    input.menuContext ? `Thực đơn người dùng đang hỏi:\n${input.menuContext}` : '',
-  ]
-    .filter(Boolean)
-    .join('\n');
+    const systemPrompt = [
+      'Bạn là Trợ Lý ChayXanh, trợ lý dinh dưỡng cho người ăn chay và thuần chay. Luôn trả lời bằng tiếng Việt, ngắn gọn, thực tế, thân thiện.',
+      'Chỉ tư vấn dinh dưỡng và nấu ăn chay; không chẩn đoán hay kê đơn điều trị bệnh, hãy khuyên người dùng gặp bác sĩ khi có vấn đề sức khỏe.',
+      input.dietaryType ? `Chế độ ăn của người dùng: ${DIET_LABEL[input.dietaryType] ?? input.dietaryType}.` : '',
+      bmiContext ? `Hồ sơ người dùng: ${bmiContext}` : '',
+      allergyNames.length > 0
+        ? `QUAN TRỌNG: người dùng dị ứng với: ${allergyNames.join(', ')}. Tuyệt đối không gợi ý các nguyên liệu này.`
+        : '',
+      input.menuContext ? `Thực đơn người dùng đang hỏi:\n${input.menuContext}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
 
-  const llmReply = await callGeminiIfConfigured(systemPrompt, input.history ?? [], input.message);
-  const reply = llmReply || fallbackReply({ message: input.message, bmiContext, alternatives, allergyNames });
-  const modelName = llmReply ? DEFAULT_MODEL : FALLBACK_MODEL;
-  const responsePayload = {
-    reply,
-    disclaimer: MEDICAL_DISCLAIMER,
-    respectedAllergies: allergyNames,
-    suggestedAlternatives: alternatives,
-  };
+    const providerResult = await callGeminiIfConfigured(systemPrompt, input.history ?? [], input.message, deps);
+    const reply =
+      providerResult.text || fallbackReply({ message: input.message, bmiContext, alternatives, allergyNames });
+    const modelName = providerResult.usedFallback ? FALLBACK_MODEL : DEFAULT_MODEL;
+    const status = providerResult.usedFallback ? 'WARNING' : 'SUCCESS';
+    const responsePayload = {
+      reply,
+      disclaimer: MEDICAL_DISCLAIMER,
+      respectedAllergies: allergyNames,
+      suggestedAlternatives: alternatives,
+    };
 
-  // Members keep their AI history; guests are anonymous.
-  if (userId) {
-    await prisma.aiGeneration.create({
-      data: {
-        userId,
-        type: 'CHAT',
-        status: 'COMPLETED',
-        modelName,
-        requestPayload: { message: input.message },
-        promptMessages: [
-          { role: 'system', content: systemPrompt },
-          ...(input.history ?? []),
-          { role: 'user', content: input.message },
-        ],
-        responsePayload,
-        completedAt: new Date(),
-      },
+    // Members keep their AI history; guests are anonymous.
+    if (userId) {
+      await db.aiGeneration.create({
+        data: {
+          userId,
+          type: 'CHAT',
+          status: 'COMPLETED',
+          modelName,
+          requestPayload: { message: input.message },
+          promptMessages: [
+            { role: 'system', content: systemPrompt },
+            ...(input.history ?? []),
+            { role: 'user', content: input.message },
+          ],
+          responsePayload,
+          completedAt: new Date(),
+        },
+      });
+    }
+    await recordLog({
+      modelName,
+      action: 'CHAT',
+      status,
+      kind: 'AI',
+      latencyMs: providerResult.latencyMs,
+      errorFeedback: providerResult.providerError,
     });
+    return responsePayload;
+  } catch (err) {
+    await recordLog({
+      modelName: DEFAULT_MODEL,
+      action: 'CHAT',
+      status: 'ERROR',
+      kind: 'AI',
+      latencyMs: Date.now() - startedAt,
+      errorFeedback: err?.message || 'Unexpected AI chat error',
+    });
+    throw err;
   }
-  await logAiUsage({ modelName, action: 'CHAT' });
-  return responsePayload;
 }
 
 export async function getChatHistory(userId) {
@@ -220,19 +305,28 @@ export async function getQuotaStatus(userId, guestId) {
 
 // ----- Admin (REQ-ADM-04) -----
 
-function logWhere({ dateFrom, dateTo, status, feature, search }) {
-  const known = Object.values(FEATURE_ACTIONS).flat();
+function logWhere({ dateFrom, dateTo, status, feature, modelName, search }) {
   const createdAt = {};
   // Day boundaries in Vietnam time (+07:00)
   if (dateFrom) createdAt.gte = new Date(`${dateFrom}T00:00:00+07:00`);
   if (dateTo) createdAt.lte = new Date(`${dateTo}T23:59:59.999+07:00`);
+  const featureSpec = resolveFeatureFilter(feature);
+  const actionFilter = featureSpec
+    ? featureSpec.mode === 'in'
+      ? { in: featureSpec.actions }
+      : featureSpec.mode === 'notIn'
+        ? { notIn: featureSpec.actions }
+        : { contains: feature, mode: 'insensitive' }
+    : undefined;
   return {
     ...(dateFrom || dateTo ? { createdAt } : {}),
+    ...(modelName ? { modelName: { contains: modelName, mode: 'insensitive' } } : {}),
     ...(status ? { status: ERROR_STATUSES.includes(status) ? { in: ERROR_STATUSES } : status } : {}),
-    ...(feature ? { action: feature === 'other' ? { notIn: known } : { in: FEATURE_ACTIONS[feature] } } : {}),
+    ...(actionFilter ? { action: actionFilter } : {}),
     ...(search
       ? {
           OR: [
+            { modelName: { contains: search, mode: 'insensitive' } },
             { action: { contains: search, mode: 'insensitive' } },
             { errorFeedback: { contains: search, mode: 'insensitive' } },
           ],
@@ -255,43 +349,40 @@ export async function listAiLogs(query) {
   return { items, page: query.page, limit: query.limit, total, totalPages: Math.ceil(total / query.limit) };
 }
 
-const featureOf = (action) =>
-  Object.keys(FEATURE_ACTIONS).find((feature) => FEATURE_ACTIONS[feature].includes(action)) ?? 'other';
-
-export async function getAiLogStats(query) {
-  const logs = await prisma.aiLog.findMany({
-    where: logWhere({ dateFrom: query.dateFrom, dateTo: query.dateTo }),
-    select: { modelName: true, action: true, status: true, createdAt: true },
-  });
-  const tally = () => ({ total: 0, success: 0, error: 0 });
-  const rate = (entry) => (entry.total ? Number(((entry.success / entry.total) * 100).toFixed(1)) : null);
-  const overall = tally();
-  const groups = { byDay: new Map(), byFeature: new Map(), byModel: new Map() };
-  for (const log of logs) {
-    const keys = {
-      // Calendar day in Vietnam time
-      byDay: log.createdAt ? new Date(log.createdAt.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 10) : 'unknown',
-      byFeature: featureOf(log.action),
-      byModel: log.modelName,
-    };
-    const entries = [overall, ...Object.entries(keys).map(([group, key]) => {
-      if (!groups[group].has(key)) groups[group].set(key, tally());
-      return groups[group].get(key);
-    })];
-    for (const entry of entries) {
-      entry.total += 1;
-      if (log.status === 'SUCCESS') entry.success += 1;
-      if (ERROR_STATUSES.includes(log.status)) entry.error += 1;
-    }
-  }
-  const list = (group, field) =>
-    [...groups[group]].map(([key, entry]) => ({ [field]: key, ...entry, successRate: rate(entry) }));
+export async function getAiLogStats(query = {}) {
+  const { summary, byModel, byDay, byFeature } = await queryAiMetrics(
+    {
+      dateFrom: query.dateFrom,
+      dateTo: query.dateTo,
+      feature: query.feature,
+      modelName: query.modelName,
+    },
+    { includeBreakdowns: true },
+  );
   return {
-    ...overall,
-    successRate: rate(overall),
-    byDay: list('byDay', 'date').sort((a, b) => a.date.localeCompare(b.date)),
-    byFeature: list('byFeature', 'feature'),
-    byModel: list('byModel', 'modelName'),
+    total: summary.totalRequests,
+    success: summary.successCount,
+    warning: summary.warningCount,
+    error: summary.errorCount,
+    resolvedByAdmin: summary.resolvedByAdminCount,
+    successRate: summary.successRate,
+    errorRate: summary.errorRate,
+    avgLatencyMs: summary.avgLatencyMs,
+    p95LatencyMs: summary.p95LatencyMs,
+    avgAccuracy: summary.avgAccuracy,
+    byDay,
+    byFeature,
+    byModel: byModel.map((entry) => ({
+      modelName: entry.modelName,
+      total: entry.totalRequests,
+      success: entry.successCount,
+      warning: entry.warningCount,
+      error: entry.errorCount,
+      successRate: entry.successRate,
+      avgLatencyMs: entry.avgLatencyMs,
+      p95LatencyMs: entry.p95LatencyMs,
+      avgAccuracy: entry.avgAccuracy,
+    })),
   };
 }
 
@@ -310,6 +401,7 @@ export async function resetGuestQuota(guestId, adminName) {
     modelName: 'admin',
     action: 'ADMIN_RESET_GUEST_QUOTA',
     status: 'RESOLVED_BY_ADMIN',
+    kind: 'ADMIN',
     errorFeedback: `${adminName} đặt lại hạn mức của ${guestId} (đã dùng ${record?.usedCount ?? 0} lượt).`,
   });
   return { ...guestQuotaView(guestId, 0), usedBefore: record?.usedCount ?? 0 };

@@ -449,11 +449,16 @@ CREATE TABLE "ai_logs" (
     "model_name" VARCHAR(100) NOT NULL,
     "action" VARCHAR(100) NOT NULL,
     "status" VARCHAR(20) NOT NULL,
+    "kind" VARCHAR(20) NOT NULL DEFAULT 'AI',
+    "latency_ms" INTEGER,
+    "accuracy_score" DOUBLE PRECISION,
     "error_feedback" TEXT,
     "created_at" TIMESTAMPTZ(6) DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "ai_logs_pkey" PRIMARY KEY ("log_id")
 );
+
+CREATE INDEX IF NOT EXISTS "idx_ai_logs_kind_created_at" ON "ai_logs"("kind", "created_at");
 
 -- CreateTable
 CREATE TABLE "ingredient_details" (

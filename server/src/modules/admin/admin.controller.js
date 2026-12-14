@@ -2,6 +2,7 @@ import { sendSuccess } from '../../utils/response.js';
 import { isAdminMockMode } from './admin.auth.middleware.js';
 import * as adminService from './admin.service.js';
 import {
+    aiMetricsQuerySchema,
     createAdminCategorySchema,
     createAdminCommentSchema,
     createAdminDietTypeSchema,
@@ -486,9 +487,10 @@ export async function interveneAiHandler(req, res, next) {
 }
 
 // --- 6. AI Monitor (Metrics & Logs) ---
-export async function getAiMonitorMetricsHandler(_req, res, next) {
+export async function getAiMonitorMetricsHandler(req, res, next) {
     try {
-        const data = await adminService.getAiMonitorMetrics();
+        const query = aiMetricsQuerySchema.parse(req.query);
+        const data = await adminService.getAiMonitorMetrics(query);
         return sendSuccess(res, data, 'Fetched AI monitor metrics successfully');
     } catch (err) {
         return next(err);
@@ -547,9 +549,10 @@ export async function deleteAiLogHandler(req, res, next) {
 }
 
 // --- 7. AI Management (Models & Generations) ---
-export async function listAiModelsHandler(_req, res, next) {
+export async function listAiModelsHandler(req, res, next) {
     try {
-        const data = await adminService.listAiModels();
+        const query = aiMetricsQuerySchema.parse(req.query);
+        const data = await adminService.listAiModels(query);
         return sendSuccess(res, data, 'Fetched AI models successfully');
     } catch (err) {
         return next(err);

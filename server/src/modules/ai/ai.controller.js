@@ -39,12 +39,26 @@ export const chatHandler = handle(async (req, res) => {
 }, 'AI nutrition response generated successfully');
 
 export const weeklyMealPlanHandler = handle(async (req, res) => {
+  const startedAt = Date.now();
   try {
     const plan = await generateWeeklyMealPlan(req.body, req.user?.userId);
-    await aiService.logAiUsage({ modelName: MEAL_PLAN_MODEL, action: 'MEAL_PLAN' });
+    await aiService.logAiUsage({
+      modelName: MEAL_PLAN_MODEL,
+      action: 'MEAL_PLAN',
+      status: 'SUCCESS',
+      kind: 'AI',
+      latencyMs: Date.now() - startedAt,
+    });
     return { ...plan, quota: quotaOf(req, res) };
   } catch (err) {
-    await aiService.logAiUsage({ modelName: MEAL_PLAN_MODEL, action: 'MEAL_PLAN', status: 'ERROR', errorFeedback: err.message });
+    await aiService.logAiUsage({
+      modelName: MEAL_PLAN_MODEL,
+      action: 'MEAL_PLAN',
+      status: 'ERROR',
+      kind: 'AI',
+      latencyMs: Date.now() - startedAt,
+      errorFeedback: err.message,
+    });
     throw err;
   }
 }, 'Weekly meal plan generated successfully');

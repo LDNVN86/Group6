@@ -42,7 +42,11 @@ export const aiLogQuerySchema = z.object({
   dateFrom: day,
   dateTo: day,
   status: z.string().trim().max(20).optional(),
-  feature: z.enum(['chatbot', 'mealPlanner', 'other']).optional().or(z.literal('').transform(() => undefined)),
+  feature: z
+    .enum(['chatbot', 'mealPlanner', 'moderation', 'recommendation', 'vision', 'videoSummary', 'other'])
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+  modelName: z.string().trim().max(100).optional(),
   search: z.string().trim().max(100).optional(),
 });
 
