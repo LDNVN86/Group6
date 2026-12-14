@@ -225,25 +225,40 @@ export const reviewModerationJobSchema = z.object({
 });
 
 // --- 6. AI Monitor (Logs & Metrics) ---
+const isoDaySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD').optional();
+
+export const aiMetricsQuerySchema = z.object({
+    dateFrom: isoDaySchema,
+    dateTo: isoDaySchema,
+    feature: z.string().trim().max(100).optional(),
+    modelName: z.string().trim().max(100).optional(),
+});
+
 export const listAiLogsQuerySchema = paginationQuerySchema.extend({
     modelName: z.string().trim().optional(),
     action: z.string().trim().optional(),
-    status: z.enum(['SUCCESS', 'ERROR', 'WARNING']).optional(),
+    feature: z.string().trim().optional(),
+    kind: z.enum(['AI', 'ADMIN']).optional(),
+    dateFrom: isoDaySchema,
+    dateTo: isoDaySchema,
+    status: z.enum(['SUCCESS', 'ERROR', 'FAILED', 'WARNING', 'RESOLVED_BY_ADMIN']).optional(),
 });
 
 export const createAiLogSchema = z.object({
     modelName: z.string().trim().min(2).max(100),
     action: z.string().trim().min(2).max(100),
-    status: z.enum(['SUCCESS', 'ERROR', 'WARNING']),
-    latencyMs: z.coerce.number().int().min(0).default(200),
-    accuracyScore: z.coerce.number().min(0).max(1).default(0.9),
+    status: z.enum(['SUCCESS', 'ERROR', 'FAILED', 'WARNING', 'RESOLVED_BY_ADMIN']),
+    kind: z.enum(['AI', 'ADMIN']).optional(),
+    latencyMs: z.coerce.number().int().min(0).optional().nullable(),
+    accuracyScore: z.coerce.number().min(0).max(1).optional().nullable(),
     errorFeedback: z.string().trim().max(1000).optional().nullable(),
 });
 
 export const updateAiLogSchema = z
     .object({
-        status: z.enum(['SUCCESS', 'ERROR', 'WARNING']).optional(),
-        accuracyScore: z.coerce.number().min(0).max(1).optional(),
+        status: z.enum(['SUCCESS', 'ERROR', 'FAILED', 'WARNING', 'RESOLVED_BY_ADMIN']).optional(),
+        latencyMs: z.coerce.number().int().min(0).optional().nullable(),
+        accuracyScore: z.coerce.number().min(0).max(1).optional().nullable(),
         errorFeedback: z.string().trim().max(1000).optional().nullable(),
     })
     .refine((data) => Object.keys(data).length > 0, { message: 'At least one field is required' });
