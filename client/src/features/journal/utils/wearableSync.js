@@ -1,9 +1,7 @@
-const STORAGE_PREFIX = 'chayxanh-wearable-sync-v1';
+const STORAGE_PREFIX = 'chayxanh-health-sync-v2';
 
 export const WEARABLE_PROVIDERS = [
-  { id: 'apple_health', name: 'Apple Health', icon: 'bi-heart-pulse-fill', accent: 'danger', desc: 'iPhone & Apple Watch' },
-  { id: 'google_fit', name: 'Google Fit', icon: 'bi-activity', accent: 'primary', desc: 'Android & Wear OS' },
-  { id: 'wearable', name: 'Garmin / Mi Fit', icon: 'bi-smartwatch', accent: 'success', desc: 'Đồng hồ thể thao & vòng đeo tay' },
+  { id: 'google_health', name: 'Google Health / Fitbit', icon: 'bi-activity', accent: 'success', desc: 'Hoạt động và dinh dưỡng đã cấp quyền' },
 ];
 
 function storageKey(userId) {
@@ -29,31 +27,6 @@ export function saveWearableState(userId, state) {
   } catch {
     // ignore storage errors
   }
-}
-
-/**
- * Generates realistic synced wearable telemetry for the selected date & provider.
- */
-export function buildSyncedSnapshot(providerId, date, activityMultiplier = 1) {
-  const seed = String(date || '')
-    .split('')
-    .reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-  const baseSteps = 5400 + ((seed * 137) % 4800);
-  const steps = Math.round(baseSteps * activityMultiplier);
-  const activeCaloriesBurned = Math.round(steps * 0.042);
-  const restingHeartRate = 62 + (seed % 11);
-  const activeMinutes = Math.round(steps / 115);
-
-  return {
-    connected: true,
-    providerId,
-    syncedDate: date,
-    lastSyncedAt: new Date().toISOString(),
-    steps,
-    activeCaloriesBurned,
-    restingHeartRate,
-    activeMinutes,
-  };
 }
 
 /**

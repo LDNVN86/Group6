@@ -2,9 +2,7 @@
 import axios from 'axios';
 import apiClient from './apiClient.js';
 
-const GUEST_KEY = 'chayxanh-guest-id';
 const AI_TIMEOUT_MS = 45000;
-let memoryGuestId;
 
 export class AiApiError extends Error {
   constructor({ status = 0, code = 'NETWORK_ERROR', message, details, requestId, resetAt, cause } = {}) {
@@ -16,21 +14,6 @@ export class AiApiError extends Error {
     this.requestId = requestId;
     this.resetAt = resetAt;
   }
-}
-
-/** Mã khách dạng guest:<UUID>, tạo một lần và nhớ lại; dùng cho hạn mức 3 lượt/ngày của khách (REQ-GST-02). */
-export function getGuestId() {
-  if (memoryGuestId) return memoryGuestId;
-  try {
-    memoryGuestId = localStorage.getItem(GUEST_KEY);
-    if (!memoryGuestId?.startsWith('guest:')) {
-      memoryGuestId = `guest:${crypto.randomUUID()}`;
-      localStorage.setItem(GUEST_KEY, memoryGuestId);
-    }
-  } catch {
-    memoryGuestId ??= `guest:${crypto.randomUUID()}`;
-  }
-  return memoryGuestId;
 }
 
 const STATUS_CODES = { 401: 'UNAUTHORIZED', 403: 'FORBIDDEN', 429: 'RATE_LIMIT_EXCEEDED', 503: 'SERVICE_UNAVAILABLE' };
@@ -64,7 +47,6 @@ export async function aiRequest(path, { method = 'GET', body, params, signal } =
       params,
       signal,
       timeout: AI_TIMEOUT_MS,
-      headers: { 'X-Guest-Id': getGuestId() },
     });
     if (!result?.success) throw new AiApiError({ status: 200, code: 'INVALID_RESPONSE', message: 'Phản hồi không hợp lệ từ dịch vụ AI.' });
     return result.data;
@@ -91,7 +73,7 @@ export async function streamChat({ message, history, dietaryType, menuContext, s
   });
   signal?.throwIfAborted();
   onToken?.(data.reply || '');
-  return { remaining: data.quota?.remaining ?? null, disclaimer: data.disclaimer };
+  return { quota: data.quota, remaining: data.quota?.remaining ?? null, disclaimer: data.disclaimer };
 }
 
 /** Tạo thực đơn tuần từ chỉ số cơ thể, mục tiêu, dị ứng và nguyên liệu sẵn có. Trả về thực đơn đầy đủ (có trường `chat`). */

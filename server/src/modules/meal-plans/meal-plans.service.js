@@ -118,6 +118,9 @@ export async function generateWeeklyMealPlan(userId, input) {
         },
         take: 50,
     });
+    if (allergyIds.length && !recipes.length) {
+        throw new AppError('Chưa có công thức phù hợp với danh sách dị ứng.', 422);
+    }
     // Prioritize recipes matching user's available ingredients
     const normalizedAvailable = input.availableIngredients.map((i) => i.toLowerCase());
     const rankedRecipes = [...recipes].sort((a, b) => {

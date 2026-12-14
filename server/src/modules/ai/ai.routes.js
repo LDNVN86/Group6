@@ -1,3 +1,4 @@
+import mediaRouter from './ai.media.js';
 import { Router } from 'express';
 import { optionalAuth, requireAuth } from '../../middleware/auth.middleware.js';
 import { checkGuestQuota } from '../../middleware/guestQuota.middleware.js';
@@ -19,6 +20,7 @@ import {
 } from './ai.controller.js';
 
 const aiRouter = Router();
+aiRouter.use(mediaRouter);
 
 // AI Nutrition Chatbot (REQ-USR-08 unlimited for Member, REQ-GST-02 3/day for Guest)
 aiRouter.post('/chat', optionalAuth, validateChat, checkGuestQuota, chatHandler);

@@ -29,7 +29,7 @@ export function useChatRequest({ controller, messagesRef, nextId, setMessages, s
     setBusy(true);
     setError('');
     try {
-      const { remaining } = await streamChat({
+      const { quota } = await streamChat({
         message: question,
         history: chatHistory(base),
         dietaryType: dietTypeToAi(dietTypeId),
@@ -50,7 +50,7 @@ export function useChatRequest({ controller, messagesRef, nextId, setMessages, s
             : message
         )
       );
-      setUsage((previous) => (previous && !previous.unlimited ? { ...previous, remaining: remaining } : previous));
+      if (quota) setUsage({ ...quota, dailyLimit: quota.limit });
     } catch (failure) {
       if (!owned()) return;
       if (current.signal.aborted) {
@@ -81,7 +81,7 @@ export function useChatRequest({ controller, messagesRef, nextId, setMessages, s
             retryQuestion: question,
           });
         }
-        if (isQuotaError(failure)) getChatUsage(current.signal).then((result) => { if (active()) setUsage(result); }).catch(() => {});
+        if (isQuotaError(failure)) getChatUsage(current.signal).then((result) => { if (owned()) setUsage(result); }).catch(() => {});
       }
     } finally {
       if (controller.current === current) { controller.current = null; setBusy(false); }

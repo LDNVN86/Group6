@@ -17,14 +17,7 @@ export function nextQuotaReset() {
     return new Date(getVietnamQuotaDate().getTime() + (24 - 7) * 60 * 60 * 1000).toISOString();
 }
 export function resolveGuestId(req) {
-    const headerId = req.headers['x-guest-id'];
-    if (typeof headerId === 'string' && headerId.trim().length > 0) {
-        return headerId.trim().slice(0, 100);
-    }
-    const forwarded = req.headers['x-forwarded-for'];
-    const ip = typeof forwarded === 'string'
-        ? forwarded.split(',')[0].trim()
-        : req.ip || req.socket.remoteAddress || 'unknown';
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
     return `ip:${ip}`.slice(0, 100);
 }
 /**
@@ -60,6 +53,7 @@ export async function checkGuestQuota(req, res, next) {
         res.locals.guestQuota = {
             guestId,
             limit: GUEST_DAILY_CHAT_LIMIT,
+            resetAt: nextQuotaReset(),
             used: updated.usedCount,
             remaining: Math.max(0, GUEST_DAILY_CHAT_LIMIT - updated.usedCount),
         };

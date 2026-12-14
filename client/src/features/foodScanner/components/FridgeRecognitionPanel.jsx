@@ -3,7 +3,7 @@ import { Alert, Badge, Button, Form, InputGroup } from 'react-bootstrap';
 import PhotoUploadZone from '../../../components/recognition/PhotoUploadZone.jsx';
 import RecognizedItemsList from '../../../components/recognition/RecognizedItemsList.jsx';
 import MatchingRecipesList from '../../../components/recognition/MatchingRecipesList.jsx';
-import { analyzeFoodImage, fileToBase64 } from '../../../services/foodScannerService.js';
+import apiClient from '../../../services/apiClient.js';
 import { buildRecognizedItems, matchRecipesToItems } from '../utils/fridgeMatcher.js';
 
 /**
@@ -14,7 +14,6 @@ import { buildRecognizedItems, matchRecipesToItems } from '../utils/fridgeMatche
 export default function FridgeRecognitionPanel({ diets = [], ingredients = [], recipes = [], defaultDietId = 1 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [infoNote, setInfoNote] = useState('');
   const [items, setItems] = useState([]);
   const [filters, setFilters] = useState({ dietTypeId: '', maxPrepTime: '' });
   const [hasAnalyzed, setHasAnalyzed] = useState(false);
@@ -26,39 +25,22 @@ export default function FridgeRecognitionPanel({ diets = [], ingredients = [], r
   );
 
   async function handleAnalyze(formData) {
-    const file = formData.get('image');
     const dietTypeId = formData.get('dietTypeId') || '';
     const maxPrepTime = formData.get('maxPrepTime') || '';
     setFilters({ dietTypeId, maxPrepTime });
 
     setLoading(true);
     setError('');
-    setInfoNote('');
 
-    let apiResult = null;
+    setItems([]);
+    setHasAnalyzed(false);
     try {
-      if (file instanceof File) {
-        const { base64, mimeType } = await fileToBase64(file);
-        apiResult = await analyzeFoodImage({
-          imageBase64: base64,
-          mimeType,
-          dietTypeId: Number(dietTypeId || defaultDietId || 1),
-          scanType: 'AUTO',
-        });
-      }
-    } catch {
-      // Backend CV endpoint may be unavailable or require AI key; fall back gracefully on UI
-      setInfoNote(
-        'Đang hiển thị kết quả phân tích nguyên liệu & độ tươi tham khảo trên trình duyệt (kết hợp đối chiếu kho công thức thật).',
-      );
-    } finally {
-      const detected = buildRecognizedItems({
-        apiResult,
-        file,
-        catalogIngredients: ingredients,
-      });
-      setItems(detected);
+      const result = await apiClient.post('/ai/fridge', formData, { timeout: 95000, headers: { 'Content-Type': 'multipart/form-data' } });
+      setItems(buildRecognizedItems({ entries: result.data.items, catalogIngredients: ingredients }));
       setHasAnalyzed(true);
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
       setLoading(false);
     }
   }
@@ -67,11 +49,8 @@ export default function FridgeRecognitionPanel({ diets = [], ingredients = [], r
     e.preventDefault();
     const clean = customItem.trim();
     if (!clean) return;
-    const next = buildRecognizedItems({
-      apiResult: { detectedItems: [...items.map((i) => i.detectedName), clean] },
-      catalogIngredients: ingredients,
-    });
-    setItems(next);
+    if (items.some((item) => item.detectedName.toLowerCase() === clean.toLowerCase())) return;
+    setItems([...items, ...buildRecognizedItems({ entries: [{ name: clean }], catalogIngredients: ingredients })]);
     setHasAnalyzed(true);
     setCustomItem('');
   }
@@ -104,13 +83,6 @@ export default function FridgeRecognitionPanel({ diets = [], ingredients = [], r
           {error}
         </Alert>
       )}
-      {infoNote && (
-        <Alert variant="info" dismissible onClose={() => setInfoNote('')} className="small">
-          <i className="bi bi-info-circle me-2" aria-hidden="true" />
-          {infoNote}
-        </Alert>
-      )}
-
       {hasAnalyzed && (
         <>
           <div className="p-3 bg-light rounded-3 border mb-4">

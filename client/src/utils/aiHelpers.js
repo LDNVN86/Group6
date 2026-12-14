@@ -1,3 +1,4 @@
+import { getSeasonalContext, loadRegionalPreference } from '../features/recipes/utils/seasonalRegional.js';
 // D:/SWP391/SWP391/client/src/utils/aiHelpers.js
 // client/src/utils/aiHelpers.js
 // Hàm thuần (không phụ thuộc React) để nối dữ liệu của web với API AI.
@@ -81,10 +82,13 @@ export function mealPlanDefaults({ user, ingredients = [], dietTypeId } = {}) {
 
 /** Body gửi tới /meal-planner/generate/stream từ giá trị của form (bỏ trường trống). */
 export function buildMealPlanRequest(values) {
+  const { region, season } = loadRegionalPreference();
+  const seasonal = getSeasonalContext(region, season);
   const number = (value) => (value === '' || value == null ? undefined : Number(value));
   const height = number(values.heightCm);
   const weight = number(values.weightKg);
   const request = {
+    seasonalIngredients: seasonal.produce,
     heightCm: height,
     weightKg: weight,
     bmi: calcBmi(height, weight) ?? undefined,

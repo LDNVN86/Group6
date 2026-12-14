@@ -1,8 +1,9 @@
+import { loadHealthLogin, syncGoogleHealth } from '../../../services/googleHealth.js';
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Badge, Button, Col, Form, ProgressBar, Row, Spinner } from 'react-bootstrap';
+import { Alert, Badge, Button, Col, ProgressBar, Row, Spinner } from 'react-bootstrap';
 import {
   WEARABLE_PROVIDERS,
-  buildSyncedSnapshot,
+
   evaluateCalorieAdjustment,
   loadWearableState,
   saveWearableState,
@@ -16,18 +17,20 @@ import {
 export default function WearableSyncPanel({
   userId,
   date,
-  actualIntake = 0,
+  actualIntake: diaryIntake = 0,
   targetCalories = 1800,
   onAcceptAdjustment,
 }) {
-  const [state, setState] = useState(() => loadWearableState(userId));
+  const [state, setState] = useState(null);
   const [syncing, setSyncing] = useState(false);
-  const [activityLevel, setActivityLevel] = useState('1');
+  const actualIntake = state?.intake ?? diaryIntake;
+  useEffect(loadHealthLogin, []);
   const [statusMsg, setStatusMsg] = useState('');
 
   useEffect(() => {
-    setState(loadWearableState(userId));
-  }, [userId]);
+    const saved = loadWearableState(userId);
+    setState(saved?.syncedDate === date ? saved : null);
+  }, [userId, date]);
 
   const activeProvider = useMemo(
     () => WEARABLE_PROVIDERS.find((p) => p.id === state?.providerId) || null,
@@ -43,22 +46,19 @@ export default function WearableSyncPanel({
     });
   }, [state, actualIntake, targetCalories]);
 
-  function handleConnect(providerId) {
+  async function handleConnect() {
     setSyncing(true);
     setStatusMsg('');
-    setTimeout(() => {
-      const snapshot = buildSyncedSnapshot(providerId, date, Number(activityLevel) || 1);
+    try {
+      const snapshot = await syncGoogleHealth(date);
       saveWearableState(userId, snapshot);
       setState(snapshot);
+      setStatusMsg('Đã đồng bộ Google Health cho ngày ' + date);
+    } catch (failure) {
+      setStatusMsg(failure.message);
+    } finally {
       setSyncing(false);
-      const name = WEARABLE_PROVIDERS.find((p) => p.id === providerId)?.name || providerId;
-      setStatusMsg(`Đã kết nối & đồng bộ dữ liệu sức khỏe từ ${name}.`);
-    }, 350);
-  }
-
-  function handleSyncNow() {
-    if (!state?.providerId) return;
-    handleConnect(state.providerId);
+    }
   }
 
   function handleDisconnect() {
@@ -84,25 +84,13 @@ export default function WearableSyncPanel({
             </Badge>
           </div>
           <p className="text-muted small mb-0 mt-1">
-            Kết nối Apple Health, Google Fit hoặc đồng hồ thông minh để so sánh calo thực tế với thực đơn AI và điều chỉnh bữa ăn theo thời gian thực.
+            Kết nối tài khoản Google Health / Fitbit để so sánh calo thực tế với thực đơn AI và điều chỉnh bữa ăn theo thời gian thực.
           </p>
         </div>
 
         {state?.connected && (
           <div className="d-flex align-items-center gap-2 flex-wrap">
-            <Form.Select
-              size="sm"
-              style={{ width: 175 }}
-              aria-label="Cường độ vận động đồng bộ"
-              value={activityLevel}
-              onChange={(e) => setActivityLevel(e.target.value)}
-              disabled={syncing}
-            >
-              <option value="0.75">Ngày vận động nhẹ</option>
-              <option value="1">Ngày vận động chuẩn</option>
-              <option value="1.4">Ngày tập luyện cường độ cao</option>
-            </Form.Select>
-            <Button size="sm" variant="success" onClick={handleSyncNow} disabled={syncing}>
+            <Button size="sm" variant="success" onClick={handleConnect} disabled={syncing}>
               {syncing ? (
                 <>
                   <Spinner as="span" animation="border" size="sm" className="me-1" />
@@ -122,7 +110,7 @@ export default function WearableSyncPanel({
       </div>
 
       {statusMsg && (
-        <Alert variant="success" dismissible onClose={() => setStatusMsg('')} className="py-2 small mb-3">
+        <Alert variant="info" dismissible onClose={() => setStatusMsg('')} className="py-2 small mb-3">
           <i className="bi bi-check-circle-fill me-2" />
           {statusMsg}
         </Alert>
@@ -147,7 +135,7 @@ export default function WearableSyncPanel({
                   variant="outline-success"
                   className="w-100 mt-2 fw-semibold"
                   disabled={syncing}
-                  onClick={() => handleConnect(provider.id)}
+                  onClick={handleConnect}
                 >
                   <i className="bi bi-link-45deg me-1" /> Kết nối {provider.name}
                 </Button>
@@ -165,7 +153,7 @@ export default function WearableSyncPanel({
                 </div>
                 <div className="fs-5 fw-bold text-dark">{state.steps.toLocaleString('vi-VN')}</div>
                 <div className="text-muted" style={{ fontSize: '0.74rem' }}>
-                  {state.activeMinutes} phút vận động
+                  Số bước trong ngày
                 </div>
               </div>
             </Col>
@@ -176,7 +164,7 @@ export default function WearableSyncPanel({
                 </div>
                 <div className="fs-5 fw-bold text-danger">+{state.activeCaloriesBurned} kcal</div>
                 <div className="text-muted" style={{ fontSize: '0.74rem' }}>
-                  Nhịp tim nghỉ: {state.restingHeartRate} bpm
+                  Năng lượng vận động
                 </div>
               </div>
             </Col>

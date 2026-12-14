@@ -23,6 +23,7 @@ export const weeklyMealPlanSchema = z.object({
   dietaryType: z.string().trim().max(30).default('vegan'),
   allergies: tags,
   availableIngredients: tags,
+  seasonalIngredients: tags,
   days: z.number().int().min(1).max(7).default(7),
 });
 

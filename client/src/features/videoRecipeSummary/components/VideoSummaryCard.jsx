@@ -1,11 +1,6 @@
 import { useState } from 'react';
 import { Alert, Badge, Button, Card, Spinner } from 'react-bootstrap';
-import { videoRecipeSummaryApi } from '../../../services/videoRecipeSummaryApi.js';
-import { buildStructuredVideoSummary } from '../utils/summarizeVideoLocal.js';
-
-function isYoutubeUrl(url = '') {
-  return /(?:youtube\.com\/watch|youtu\.be\/)/i.test(String(url));
-}
+import apiClient from '../../../services/apiClient.js';
 
 /**
  * REQ-USR-11: Auto-Summarized Recipes from Video UI
@@ -29,32 +24,13 @@ export default function VideoSummaryCard({ post }) {
     setLoading(true);
     setSourceNote('');
 
-    let resolved = null;
-    if (post.video_url && isYoutubeUrl(post.video_url)) {
-      try {
-        const res = await videoRecipeSummaryApi.create(post.video_url);
-        const recipe = res?.summary?.recipe || res?.recipe;
-        if (recipe && (recipe.steps?.length || recipe.instructions?.length)) {
-          resolved = {
-            title: recipe.title || post.title,
-            estimatedMinutes: recipe.prepTime || recipe.estimatedMinutes || 20,
-            ingredients: recipe.ingredients || [],
-            steps: recipe.steps || recipe.instructions || [],
-            tip: recipe.tip || recipe.notes || '',
-          };
-          setSourceNote('Tóm tắt tự động bằng Speech-to-Text + Summarization AI');
-        }
-      } catch {
-        // Fall back cleanly to structured extraction from video transcript/metadata
-      }
+    try {
+      const result = await apiClient.post('/ai/video-summary', { postId: post.post_id }, { timeout: 95000 });
+      setSummary(result.data);
+      setSourceNote('Đã trích công thức từ lời hướng dẫn trong video.');
+    } catch (failure) {
+      setSourceNote(failure.message);
     }
-
-    if (!resolved) {
-      resolved = buildStructuredVideoSummary(post);
-      setSourceNote('Tóm tắt nhanh từ phụ đề & mô tả video hướng dẫn');
-    }
-
-    setSummary(resolved);
     setLoading(false);
   }
 
@@ -100,6 +76,7 @@ export default function VideoSummaryCard({ post }) {
         </Button>
       </div>
 
+      {open && !summary && !loading && <Alert variant="warning">{sourceNote}</Alert>}
       {open && summary && !loading && (
         <Card className="mt-2 border-success-subtle bg-success bg-opacity-10 rounded-4">
           <Card.Body className="p-3 small">
@@ -110,7 +87,7 @@ export default function VideoSummaryCard({ post }) {
                   Tóm tắt AI
                 </Badge>
                 <strong className="text-dark">{summary.title}</strong>
-                <span className="text-muted">· ~{summary.estimatedMinutes} phút</span>
+
               </div>
               <Button
                 type="button"

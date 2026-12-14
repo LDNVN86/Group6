@@ -1,3 +1,4 @@
+import { env } from '../src/config/env.js';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
@@ -168,7 +169,7 @@ describe('AI provider instrumentation (SUCCESS / WARNING / ERROR + latencyMs)', 
     assert.equal(reply.reply, 'Đậu hũ và đậu lăng giàu đạm thực vật.');
     assert.equal(recordedLogs.length, 1);
     assert.equal(recordedLogs[0].status, 'SUCCESS');
-    assert.equal(recordedLogs[0].modelName, 'gemini-2.0-flash');
+    assert.equal(recordedLogs[0].modelName, env.GEMINI_MODEL);
     assert.equal(recordedLogs[0].errorFeedback, null);
     assert.equal(typeof recordedLogs[0].latencyMs, 'number');
     assert.ok(recordedLogs[0].latencyMs >= 0);

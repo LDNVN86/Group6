@@ -141,13 +141,16 @@ export async function generateWeeklyMealPlan(request, userId) {
     orderBy: { recipe_id: 'asc' },
     take: 200,
   });
+  const seasonalTerms = (request.seasonalIngredients ?? []).map(normalizeText);
+  const seasonalScore = (recipe) => seasonalTerms.filter((term) =>
+    normalizeText([recipe.recipe_name, ...recipe.recipe_ingredients.map((part) => part.ingredient.name)].join(' ')).includes(term)).length;
   const pantryScore = (recipe) =>
     recipe.recipe_ingredients.filter((part) => matchesAnyTerm(part.ingredient.name, pantryTerms)).length;
   const recipes = candidates
     .filter((recipe) => !recipe.diet_type_id || DIET_COMPATIBILITY[recipe.diet_type_id]?.includes(dietTypeId))
     .filter((recipe) => !matchesAnyTerm(recipe.recipe_name, allergyTerms))
     .filter((recipe) => !recipe.recipe_ingredients.some((part) => matchesAnyTerm(part.ingredient.name, allergyTerms)))
-    .sort((a, b) => pantryScore(b) - pantryScore(a));
+    .sort((a, b) => pantryScore(b) - pantryScore(a) || seasonalScore(b) - seasonalScore(a));
   if (!recipes.length) {
     throw new AppError('Chưa có công thức phù hợp với chế độ ăn và danh sách dị ứng của bạn.', 422, {
       code: 'NO_MATCHING_RECIPES',

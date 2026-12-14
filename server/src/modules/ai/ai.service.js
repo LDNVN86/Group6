@@ -14,7 +14,7 @@ import {
 // REQ-NFR-03: every AI answer carries this notice.
 export const MEDICAL_DISCLAIMER =
   'Lưu ý: thông tin dinh dưỡng chỉ mang tính tham khảo, không thay thế tư vấn của bác sĩ hoặc chuyên gia dinh dưỡng.';
-const DEFAULT_MODEL = 'gemini-2.0-flash';
+const DEFAULT_MODEL = env.GEMINI_MODEL;
 const FALLBACK_MODEL = 'fallback-nutrition-v1';
 const DIET_LABEL = {
   vegan: 'thuần chay (vegan)',
@@ -122,6 +122,10 @@ export async function callGeminiIfConfigured(
 function fallbackReply({ message, bmiContext, alternatives, allergyNames }) {
   const lower = normalizeText(message);
   let reply;
+  if (allergyNames.length) {
+    return [bmiContext, 'Hồ sơ của bạn ghi nhận dị ứng với ' + allergyNames.join(', ') +
+      '. Trợ lý chưa xác minh được thành phần phù hợp cho câu hỏi này.'].filter(Boolean).join(' ');
+  }
   if (lower.includes('bmi')) {
     reply = bmiContext
       ? `Theo hồ sơ của bạn: ${bmiContext} Một chế độ ăn chay cân bằng với đủ đạm (đậu hũ, đậu lăng, đậu gà), ngũ cốc nguyên cám và rau lá xanh sẽ giúp bạn giữ BMI ở mức khỏe mạnh.`
@@ -134,7 +138,6 @@ function fallbackReply({ message, bmiContext, alternatives, allergyNames }) {
   } else {
     reply = 'Một bữa chay cân bằng nên có đạm thực vật (đậu hũ, tempeh, các loại đậu), rau củ nhiều màu, chất béo tốt (hạt, bơ, dầu ô liu) và tinh bột nguyên cám. Nếu ăn thuần chay, bạn nên bổ sung vitamin B12.';
   }
-  if (allergyNames.length > 0) reply += ` (Gợi ý đã loại các nguyên liệu bạn dị ứng: ${allergyNames.join(', ')}.)`;
   return reply;
 }
 
@@ -188,6 +191,11 @@ export async function chatWithNutritionAi(input, userId, deps = {}) {
       .join('\n');
 
     const providerResult = await callGeminiIfConfigured(systemPrompt, input.history ?? [], input.message, deps);
+    if (providerResult.text && matchesAnyTerm(providerResult.text, allergyTerms)) {
+      providerResult.text = null;
+      providerResult.usedFallback = true;
+      providerResult.providerError = 'Response mentioned a declared allergen';
+    }
     const reply =
       providerResult.text || fallbackReply({ message: input.message, bmiContext, alternatives, allergyNames });
     const modelName = providerResult.usedFallback ? FALLBACK_MODEL : DEFAULT_MODEL;

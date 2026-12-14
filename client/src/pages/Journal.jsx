@@ -455,7 +455,7 @@ export default function Journal() {
                                     </article>
                                 ))}
                             </section>
-                            <WearableSyncPanel
+                            <WearableSyncPanel key={[user.user_id, date].join("-")}
                                 userId={user.user_id}
                                 date={date}
                                 actualIntake={sum.calories}
