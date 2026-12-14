@@ -14,6 +14,9 @@ export default function AdminAiMonitorTab() {
   const [activeView, setActiveView] = useState('logs');
   const [statusFilter, setStatusFilter] = useState('');
   const [featureFilter, setFeatureFilter] = useState('');
+  const [modelFilter, setModelFilter] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [search, setSearch] = useState('');
   const [showInterveneModal, setShowInterveneModal] = useState(false);
   const [selectedLogForIntervene, setSelectedLogForIntervene] = useState(null);
@@ -24,12 +27,18 @@ export default function AdminAiMonitorTab() {
 
   const fetchPage = useCallback(
     async (pagination) => {
+      const sharedFilters = {
+        feature: featureFilter,
+        modelName: modelFilter,
+        dateFrom,
+        dateTo,
+      };
       const [modelsRes, metricsRes, logsRes] = await Promise.all([
-        adminService.getAiModels(),
-        adminService.getAiMetrics(),
+        adminService.getAiModels(sharedFilters),
+        adminService.getAiMetrics(sharedFilters),
         adminService.getAiLogs({
+          ...sharedFilters,
           status: statusFilter,
-          feature: featureFilter,
           search: search.trim(),
           ...pagination,
         }),
@@ -40,12 +49,12 @@ export default function AdminAiMonitorTab() {
         metrics: metricsRes.data,
       };
     },
-    [statusFilter, featureFilter, search],
+    [statusFilter, featureFilter, modelFilter, dateFrom, dateTo, search],
   );
 
   const pagination = useAdminPagination({
     fetchPage,
-    filterKey: JSON.stringify([statusFilter, featureFilter, search.trim()]),
+    filterKey: JSON.stringify([statusFilter, featureFilter, modelFilter, dateFrom, dateTo, search.trim()]),
     limit: 30,
     errorMessage: 'Không thể tải dữ liệu giám sát mô hình AI',
   });
@@ -209,7 +218,41 @@ export default function AdminAiMonitorTab() {
                         <option value="MEAL_PLAN">Lập thực đơn</option>
                         <option value="MODERATE">Kiểm duyệt nội dung</option>
                         <option value="RECOMMEND">Gợi ý món / quán</option>
+                        <option value="FOOD_SCAN">Nhận diện nguyên liệu</option>
+                        <option value="VIDEO_SUMMARY">Tóm tắt video</option>
                       </Form.Select>
+                      <Form.Control
+                        type="text"
+                        size="sm"
+                        className="rounded-3"
+                        style={{ width: 165 }}
+                        placeholder="Lọc theo model..."
+                        aria-label="Lọc theo tên mô hình"
+                        value={modelFilter}
+                        onChange={(e) => setModelFilter(e.target.value)}
+                      />
+                      <Form.Control
+                        type="date"
+                        size="sm"
+                        className="rounded-3"
+                        style={{ width: 145 }}
+                        aria-label="Từ ngày"
+                        title="Từ ngày"
+                        value={dateFrom}
+                        max={dateTo || undefined}
+                        onChange={(e) => setDateFrom(e.target.value)}
+                      />
+                      <Form.Control
+                        type="date"
+                        size="sm"
+                        className="rounded-3"
+                        style={{ width: 145 }}
+                        aria-label="Đến ngày"
+                        title="Đến ngày"
+                        value={dateTo}
+                        min={dateFrom || undefined}
+                        onChange={(e) => setDateTo(e.target.value)}
+                      />
                     </div>
                   </div>
                 </div>
@@ -223,6 +266,8 @@ export default function AdminAiMonitorTab() {
                           <th style={{ width: '70px' }}>Mã</th>
                           <th>Mô hình &amp; Tác vụ</th>
                           <th>Trạng thái</th>
+                          <th className="text-end">Độ trễ</th>
+                          <th className="text-end">Độ chính xác</th>
                           <th>Phản hồi lỗi / Can thiệp thủ công</th>
                           <th>Thời gian ghi nhận</th>
                           <th className="text-end">Hành động</th>
@@ -234,52 +279,68 @@ export default function AdminAiMonitorTab() {
                           const modelName = log.modelName ?? log.model_name;
                           const errorFeedback = log.errorFeedback ?? log.error_feedback;
                           const createdAt = log.createdAt ?? log.created_at;
+                          const latencyMs = log.latencyMs ?? log.latency_ms;
+                          const accuracyScore = log.accuracyScore ?? log.accuracy_score;
+                          const isAdminAudit = log.kind === 'ADMIN' || log.action?.startsWith('ADMIN_');
+                          const isPlanner = String(modelName || '').toLowerCase().includes('recipe-planner');
                           const actionLabel =
                             log.action === 'SPAM_DETECTION' || log.action?.includes('MODERAT')
                               ? 'Kiểm duyệt nội dung'
-                              : log.action?.startsWith('CHAT')
+                              : log.action?.startsWith('CHAT') || log.action === 'NUTRITION_CHAT'
                                 ? 'Chatbot Tư vấn'
                                 : log.action?.includes('MEAL_PLAN')
                                   ? 'Lập thực đơn'
                                   : log.action?.includes('SCAN')
                                     ? 'Phân tích Món ăn'
-                                    : log.action?.includes('ADMIN_') || log.action === 'MODERATION_MANUAL_OVERRIDE'
-                                      ? 'Can thiệp thủ công'
-                                      : log.action;
+                                    : log.action?.includes('VIDEO_SUMMARY')
+                                      ? 'Tóm tắt Video'
+                                      : log.action?.includes('ADMIN_') || log.action === 'MODERATION_MANUAL_OVERRIDE'
+                                        ? 'Can thiệp thủ công'
+                                        : log.action;
+                          const statusBadgeClass =
+                            log.status === 'SUCCESS'
+                              ? 'cx-badge-active'
+                              : log.status === 'WARNING'
+                                ? 'cx-badge-locked'
+                                : log.status === 'RESOLVED_BY_ADMIN'
+                                  ? 'cx-badge-info'
+                                  : 'cx-badge-danger';
+                          const statusLabel =
+                            log.status === 'SUCCESS'
+                              ? 'Thành công'
+                              : log.status === 'WARNING'
+                                ? 'Cảnh báo'
+                                : log.status === 'RESOLVED_BY_ADMIN'
+                                  ? 'Đã can thiệp'
+                                  : 'Gặp lỗi';
                           return (
                             <tr key={logId}>
                               <td className="text-muted fw-semibold">#{logId}</td>
                               <td>
                                 <span className="badge bg-light text-dark me-2 border">{modelName || 'N/A'}</span>
                                 <span className="small fw-semibold">{actionLabel}</span>
+                                {isAdminAudit && (
+                                  <span className="badge bg-secondary-subtle text-secondary ms-2 border">Audit</span>
+                                )}
                               </td>
                               <td>
-                                <span
-                                  className={`cx-badge ${
-                                    log.status === 'SUCCESS'
-                                      ? 'cx-badge-active'
-                                      : log.status === 'WARNING'
-                                        ? 'cx-badge-locked'
-                                        : log.status === 'RESOLVED_BY_ADMIN'
-                                          ? 'cx-badge-info'
-                                          : 'cx-badge-danger'
-                                  }`}
-                                >
-                                  {log.status === 'SUCCESS'
-                                    ? 'Thành công'
-                                    : log.status === 'WARNING'
-                                      ? 'Cảnh báo'
-                                      : log.status === 'RESOLVED_BY_ADMIN'
-                                        ? 'Đã can thiệp'
-                                        : 'Gặp lỗi'}
-                                </span>
+                                <span className={`cx-badge ${statusBadgeClass}`}>{statusLabel}</span>
+                              </td>
+                              <td
+                                className="text-end small text-nowrap"
+                                title={isPlanner ? 'Thời gian tạo thực đơn (deterministic planner)' : 'Độ trễ phản hồi'}
+                              >
+                                {Number.isFinite(latencyMs) ? `${Math.round(latencyMs).toLocaleString('vi-VN')} ms` : '—'}
+                              </td>
+                              <td className="text-end small text-nowrap">
+                                {Number.isFinite(accuracyScore) ? `${Math.round(accuracyScore * 100)}%` : '—'}
                               </td>
                               <td>
-                                <div className="small text-truncate" style={{ maxWidth: 260 }} title={errorFeedback || ''}>
+                                <div className="small text-truncate" style={{ maxWidth: 240 }} title={errorFeedback || ''}>
                                   {errorFeedback || <span className="text-muted">Hoạt động chuẩn xác</span>}
                                 </div>
                               </td>
-                              <td className="small text-muted">
+                              <td className="small text-muted text-nowrap">
                                 {createdAt ? new Date(createdAt).toLocaleString('vi-VN') : '—'}
                               </td>
                               <td className="text-end">

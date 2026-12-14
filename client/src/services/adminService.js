@@ -56,27 +56,65 @@ function writeAiModelOverride(modelKey, enabled) {
 function inferModelMeta(modelName = '') {
   const lower = String(modelName).toLowerCase();
   if (lower.includes('moderat') || lower.includes('guard')) {
-    return { type: 'Kiểm duyệt nội dung (Moderation)', provider: 'ChayXanh Guard' };
+    return {
+      type: 'Kiểm duyệt nội dung (Moderation)',
+      provider: 'ChayXanh Guard',
+      latencyLabel: 'Độ trễ mô hình',
+    };
   }
   if (lower.includes('rec') || lower.includes('suggest')) {
-    return { type: 'Gợi ý món ăn & quán chay (Recommendation)', provider: 'ChayXanh Rec Engine' };
+    return {
+      type: 'Gợi ý món ăn & quán chay (Recommendation)',
+      provider: 'ChayXanh Rec Engine',
+      latencyLabel: 'Độ trễ mô hình',
+    };
   }
   if (lower.includes('vision') || lower.includes('scan')) {
-    return { type: 'Nhận diện nguyên liệu (Vision)', provider: 'Google Gemini Vision' };
+    return {
+      type: 'Nhận diện nguyên liệu (Vision)',
+      provider: 'Google Gemini Vision',
+      latencyLabel: 'Độ trễ mô hình',
+    };
+  }
+  if (lower.includes('recipe-planner')) {
+    return {
+      type: 'Lập thực đơn theo quy tắc (Deterministic Planner)',
+      provider: 'ChayXanh Planner Engine',
+      latencyLabel: 'Thời gian tạo thực đơn',
+    };
   }
   if (lower.includes('planner') || lower.includes('meal')) {
-    return { type: 'Lập thực đơn cá nhân hóa (Meal Planner)', provider: 'Google Gemini' };
+    return {
+      type: 'Lập thực đơn cá nhân hóa (Meal Planner)',
+      provider: 'Google Gemini',
+      latencyLabel: 'Độ trễ mô hình',
+    };
   }
-  return { type: 'Trợ lý dinh dưỡng (Chatbot)', provider: lower.includes('deepseek') ? 'DeepSeek AI' : 'Google Gemini' };
+  if (lower.includes('fallback')) {
+    return {
+      type: 'Trợ lý dự phòng (Rule-based Fallback)',
+      provider: 'ChayXanh Fallback',
+      latencyLabel: 'Thời gian phản hồi',
+    };
+  }
+  return {
+    type: 'Trợ lý dinh dưỡng (Chatbot)',
+    provider: lower.includes('deepseek') ? 'DeepSeek AI' : 'Google Gemini',
+    latencyLabel: 'Độ trễ mô hình',
+  };
 }
 
 function normalizeAiModel(model, overrides = {}) {
   const key = model.key || model.id || model.modelName || model.name;
   const totalCalls = model.totalCalls ?? model.totalRequests ?? 0;
   const successCount = model.successCount ?? 0;
-  const errorCount = model.errorCount ?? Math.max(0, totalCalls - successCount);
-  const successRate =
-    model.successRate ?? (totalCalls > 0 ? Math.round((successCount / totalCalls) * 100) : null);
+  const warningCount = model.warningCount ?? 0;
+  const errorCount = model.errorCount ?? 0;
+  // Always trust the server-computed successRate so model cards match the KPI metrics bar.
+  const successRate = Number.isFinite(model.successRate) ? model.successRate : null;
+  const avgLatencyMs = Number.isFinite(model.avgLatencyMs) ? model.avgLatencyMs : null;
+  const p95LatencyMs = Number.isFinite(model.p95LatencyMs) ? model.p95LatencyMs : null;
+  const avgAccuracy = Number.isFinite(model.avgAccuracy) ? model.avgAccuracy : null;
   const override = overrides[key];
   const enabled = override !== undefined ? override.enabled : model.enabled !== false;
   const inferred = inferModelMeta(model.modelName || model.name || key);
@@ -84,7 +122,7 @@ function normalizeAiModel(model, overrides = {}) {
   let status = 'UNKNOWN';
   if (!enabled) {
     status = 'DISABLED';
-  } else if (totalCalls > 0) {
+  } else if (totalCalls > 0 && successRate !== null) {
     status = successRate >= 80 ? 'HEALTHY' : 'DEGRADED';
   }
 
@@ -96,10 +134,15 @@ function normalizeAiModel(model, overrides = {}) {
     modelName: model.modelName || model.name || key,
     type: model.type || inferred.type,
     provider: model.provider || inferred.provider,
+    latencyLabel: model.latencyLabel || inferred.latencyLabel,
     totalCalls,
     successCount,
+    warningCount,
     errorCount,
     successRate,
+    avgLatencyMs,
+    p95LatencyMs,
+    avgAccuracy,
     enabled,
     status,
   };
@@ -110,6 +153,9 @@ function normalizeAiLog(log) {
   const modelName = log.modelName ?? log.model_name ?? '';
   const errorFeedback = log.errorFeedback ?? log.error_feedback ?? null;
   const createdAt = log.createdAt ?? log.created_at ?? null;
+  const latencyMs = log.latencyMs ?? log.latency_ms ?? null;
+  const accuracyScore = log.accuracyScore ?? log.accuracy_score ?? null;
+  const kind = log.kind ?? 'AI';
   return {
     ...log,
     logId,
@@ -118,6 +164,11 @@ function normalizeAiLog(log) {
     model_name: modelName,
     errorFeedback,
     error_feedback: errorFeedback,
+    latencyMs,
+    latency_ms: latencyMs,
+    accuracyScore,
+    accuracy_score: accuracyScore,
+    kind,
     createdAt,
     created_at: createdAt,
   };
@@ -201,7 +252,12 @@ export const adminService = {
           totalRequests,
           errorRequests,
           successRequests: Math.max(0, totalRequests - errorRequests),
-          accuracyRate: Math.max(0, Math.min(100, Math.round(100 - errorRate))),
+          accuracyRate:
+            overview.aiSuccessRate != null
+              ? Math.round(overview.aiSuccessRate)
+              : Math.max(0, Math.min(100, Math.round(100 - errorRate))),
+          avgLatencyMs: overview.aiAvgLatencyMs ?? null,
+          avgAccuracy: overview.aiAvgAccuracy ?? null,
           recentLogs: recent.latestAiLogs ?? [],
         },
       },
@@ -343,8 +399,8 @@ export const adminService = {
   },
 
   // FE-06 & FE-07: Giám sát AI models, logs, metrics & generations (REQ-ADM-04)
-  getAiModels: async () => {
-    const raw = (await apiClient.get('/admin/ai-models'))?.data ?? [];
+  getAiModels: async (params = {}) => {
+    const raw = (await apiClient.get('/admin/ai-models', { params: cleanParams(params) }))?.data ?? [];
     const overrides = readAiModelOverrides();
     return { data: raw.map((model) => normalizeAiModel(model, overrides)) };
   },
@@ -376,10 +432,9 @@ export const adminService = {
   },
 
   getAiLogs: async (params = {}) => {
-    const { feature, ...rest } = params;
     const paged = page(
       await apiClient.get('/admin/ai-monitor/logs', {
-        params: cleanParams({ ...rest, ...(feature ? { action: feature } : {}) }),
+        params: cleanParams(params),
       }),
     );
     return {
@@ -388,7 +443,9 @@ export const adminService = {
     };
   },
 
-  getAiMetrics: async () => ({ data: (await apiClient.get('/admin/ai-monitor/metrics'))?.data ?? {} }),
+  getAiMetrics: async (params = {}) => ({
+    data: (await apiClient.get('/admin/ai-monitor/metrics', { params: cleanParams(params) }))?.data ?? {},
+  }),
 
   getAiGenerations: async (params = {}) =>
     page(await apiClient.get('/admin/ai-generations', { params: cleanParams(params) })),
@@ -398,6 +455,7 @@ export const adminService = {
   // FE-08: Can thiệp thủ công AI
   interveneAi: (data = {}) =>
     apiClient.post('/admin/ai/intervene', {
+      ...(data.logId ? { logId: data.logId } : {}),
       modelName: data.modelName,
       action: data.action,
       note: [data.correctionType, data.feedback].filter(Boolean).join(': ') || null,

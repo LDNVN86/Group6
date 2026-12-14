@@ -45,12 +45,35 @@ function ModelCard({ model, onToggleModel, onInterveneModel, togglingKey }) {
           />
         </div>
 
-        <div className="d-flex flex-wrap justify-content-between gap-2 small text-muted mb-3">
+        <div className="d-flex flex-wrap justify-content-between gap-2 small text-muted mb-2">
           <span>
             Tổng lượt gọi: <strong className="text-dark">{model.totalCalls ?? 0}</strong>
           </span>
+          {model.warningCount > 0 && (
+            <span>
+              Cảnh báo: <strong className="text-warning">{model.warningCount}</strong>
+            </span>
+          )}
           <span>
             Sự cố: <strong className={model.errorCount > 0 ? 'text-danger' : 'text-dark'}>{model.errorCount ?? 0}</strong>
+          </span>
+        </div>
+
+        <div className="d-flex flex-wrap justify-content-between gap-2 small text-muted mb-3">
+          <span>
+            {model.latencyLabel || 'Độ trễ'}:{' '}
+            <strong className="text-dark">
+              {Number.isFinite(model.avgLatencyMs) ? `${Math.round(model.avgLatencyMs).toLocaleString('vi-VN')} ms` : '—'}
+            </strong>
+            {Number.isFinite(model.p95LatencyMs) && (
+              <span className="ms-1">(p95: {Math.round(model.p95LatencyMs).toLocaleString('vi-VN')} ms)</span>
+            )}
+          </span>
+          <span>
+            Chính xác:{' '}
+            <strong className="text-dark">
+              {Number.isFinite(model.avgAccuracy) ? `${model.avgAccuracy}%` : '—'}
+            </strong>
           </span>
         </div>
 
