@@ -18,6 +18,11 @@ const displayDate = (date, options = { day: '2-digit', month: '2-digit' }) =>
     new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Bangkok', ...options }).format(
         new Date(`${date}T12:00:00Z`)
     );
+const shiftDate = (date, offset) => {
+    const shifted = new Date(`${date}T12:00:00Z`);
+    shifted.setUTCDate(shifted.getUTCDate() + offset);
+    return shifted.toISOString().slice(0, 10);
+};
 
 function journalMealsForDay(day, data, mealSamples) {
     const actualMeals = data.days?.[day] || [];
@@ -235,6 +240,12 @@ export default function Journal() {
         ? Math.round(recorded.reduce((total, day) => total + day.calories, 0) / recorded.length)
         : 0;
     const chartMax = Math.max(profile.calorieGoal, ...history.map((day) => day.calories), 1);
+    const selectedPlan = data.plans?.[date] || {};
+    const selectedAiPlan = data.customPlans?.[date] || {};
+    const selectedPlanMeals = [
+        ...Object.values(selectedPlan).map((id) => mealSamples.find((meal) => String(meal.id) === String(id))).filter(Boolean),
+        ...aiMealsOf(data.customPlans, date),
+    ];
 
     async function addMeal(event) {
         event.preventDefault();
@@ -636,82 +647,93 @@ export default function Journal() {
                                 <div>
                                     <h1>Kế Hoạch Bữa Ăn Theo Tuần</h1>
                                     <p>
-                                        Tuần {displayDate(week[0])} – {displayDate(week[6])}. Chọn món để lên kế hoạch bữa ăn và
-                                        ghi vào nhật ký.
+                                        Chọn một ngày trên lịch để xem hoặc chỉnh thực đơn.
                                     </p>
                                 </div>
+                                <div className="cx-journal-week-navigation" aria-label="Chuyển tuần">
+                                    <button type="button" aria-label="Tuần trước" onClick={() => { setEditingPlanDay(null); setDate(shiftDate(date, -7)); }}>
+                                        <i className="bi bi-chevron-left" aria-hidden="true" />
+                                    </button>
+                                    <strong>{displayDate(week[0])} – {displayDate(week[6])}</strong>
+                                    <button type="button" aria-label="Tuần sau" onClick={() => { setEditingPlanDay(null); setDate(shiftDate(date, 7)); }}>
+                                        <i className="bi bi-chevron-right" aria-hidden="true" />
+                                    </button>
+                                </div>
                             </div>
-                            <div className="cx-journal-plan-grid">
+                            <div className="cx-journal-week-calendar" role="group" aria-label="Chọn ngày trong tuần">
                                 {week.map((day) => {
-                                    const plan = data.plans[day] || {};
-                                    const aiPlan = data.customPlans?.[day] || {};
-                                    const isFuture = day > today;
-                                    const isPast = day < today;
-                                    const isEditing = editingPlanDay === day;
-                                    const planMeals = [
-                                        ...Object.values(plan).map((id) => mealSamples.find((meal) => meal.id === id)).filter(Boolean),
-                                        ...aiMealsOf(data.customPlans, day),
-                                    ];
-                                    return (
-                                        <article key={day}>
-                                            <header>
-                                                <h2>{displayDate(day, { weekday: 'long' })}</h2>
-                                                <span>{displayDate(day)}</span>
-                                            </header>
-                                            {mealGroups.map((group) => (
-                                                <label key={group.id}>
-                                                    {group.name}
-                                                    {isEditing ? (
-                                                        <select
-                                                            aria-label={`${group.name} ngày ${day}`}
-                                                            value={plan[group.id] || ''}
-                                                            onChange={(event) => changePlan(day, group.id, event.target.value)}
-                                                        >
-                                                            <option value="">
-                                                                {aiPlan[group.id] ? `AI gợi ý: ${aiPlan[group.id].name}` : 'Chưa chọn món'}
-                                                            </option>
-                                                            {mealSamples.map((meal) => (
-                                                                <option key={meal.id} value={meal.id}>
-                                                                    {meal.name}
-                                                                </option>
-                                                            ))}
-                                                        </select>
-                                                    ) : (
-                                                        <span className="cx-journal-plan-value">
-                                                            {plan[group.id]
-                                                                ? mealSamples.find((meal) => String(meal.id) === String(plan[group.id]))?.name || 'Món đã chọn'
-                                                                : aiPlan[group.id]?.name || 'Chưa chọn món'}
-                                                        </span>
-                                                    )}
-                                                </label>
-                                            ))}
-                                            <p>
-                                                Dự kiến: <strong>{number(totals(planMeals).calories)} kcal</strong>
-                                            </p>
-                                            <div className={`cx-journal-plan-actions${isFuture || isPast ? ' is-single' : ''}`}>
-                                                {!isPast && (
-                                                    <button
-                                                        type="button"
-                                                        className="cx-journal-plan-edit"
-                                                        onClick={() => setEditingPlanDay(isEditing ? null : day)}
-                                                    >
-                                                        {isEditing ? 'Xong' : 'Sửa'}
-                                                    </button>
-                                                )}
-                                                {!isFuture && (
-                                                    <button
-                                                        type="button"
-                                                        disabled={!planMeals.length || Boolean(data.days[day]?.length)}
-                                                        onClick={() => recordPlan(day)}
-                                                    >
-                                                        {data.days[day]?.length ? 'Ngày này đã có nhật ký' : 'Ghi vào nhật ký'}
-                                                    </button>
-                                                )}
-                                            </div>
-                                        </article>
-                                    );
+                                    const hasMeals = Boolean(data.plans?.[day] && Object.values(data.plans[day]).some(Boolean))
+                                        || Boolean(data.customPlans?.[day] && Object.keys(data.customPlans[day]).length);
+                                    return <button
+                                        type="button"
+                                        key={day}
+                                        className={`${day === date ? 'is-selected' : ''}${day === today ? ' is-today' : ''}`}
+                                        aria-pressed={day === date}
+                                        aria-label={`${displayDate(day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}${hasMeals ? ', có thực đơn' : ', chưa có thực đơn'}`}
+                                        onClick={() => { setEditingPlanDay(null); setDate(day); }}
+                                    >
+                                        <span>{displayDate(day, { weekday: 'short' })}</span>
+                                        <strong>{displayDate(day, { day: '2-digit' })}</strong>
+                                        <i className={hasMeals ? 'has-meals' : ''} aria-hidden="true" />
+                                    </button>;
                                 })}
                             </div>
+                            <article className="cx-journal-selected-day">
+                                <header>
+                                    <div>
+                                        <h2>{displayDate(date, { weekday: 'long' })}</h2>
+                                        <span>{displayDate(date, { day: 'numeric', month: 'long', year: 'numeric' })}{date === today ? ' · Hôm nay' : ''}</span>
+                                    </div>
+                                    <strong>Dự kiến: {number(totals(selectedPlanMeals).calories)} kcal</strong>
+                                </header>
+                                <div className="cx-journal-selected-meals">
+                                    {mealGroups.map((group) => (
+                                        <label key={group.id}>
+                                            {group.name}
+                                            {editingPlanDay === date ? (
+                                                <select
+                                                    aria-label={`${group.name} ngày ${date}`}
+                                                    value={selectedPlan[group.id] || ''}
+                                                    onChange={(event) => changePlan(date, group.id, event.target.value)}
+                                                >
+                                                    <option value="">
+                                                        {selectedAiPlan[group.id] ? `AI gợi ý: ${selectedAiPlan[group.id].name}` : 'Chưa chọn món'}
+                                                    </option>
+                                                    {mealSamples.map((meal) => (
+                                                        <option key={meal.id} value={meal.id}>{meal.name}</option>
+                                                    ))}
+                                                </select>
+                                            ) : (
+                                                <span className="cx-journal-plan-value">
+                                                    {selectedPlan[group.id]
+                                                        ? mealSamples.find((meal) => String(meal.id) === String(selectedPlan[group.id]))?.name || 'Món đã chọn'
+                                                        : selectedAiPlan[group.id]?.name || 'Chưa chọn món'}
+                                                </span>
+                                            )}
+                                        </label>
+                                    ))}
+                                </div>
+                                <div className={`cx-journal-plan-actions${date !== today ? ' is-single' : ''}`}>
+                                    {date >= today && (
+                                        <button
+                                            type="button"
+                                            className="cx-journal-plan-edit"
+                                            onClick={() => setEditingPlanDay(editingPlanDay === date ? null : date)}
+                                        >
+                                            {editingPlanDay === date ? 'Xong' : 'Sửa'}
+                                        </button>
+                                    )}
+                                    {date <= today && (
+                                        <button
+                                            type="button"
+                                            disabled={!selectedPlanMeals.length || Boolean(data.days[date]?.length)}
+                                            onClick={() => recordPlan(date)}
+                                        >
+                                            {data.days[date]?.length ? 'Ngày này đã có nhật ký' : 'Ghi vào nhật ký'}
+                                        </button>
+                                    )}
+                                </div>
+                            </article>
                         </section>
                     )}
                 </div>
