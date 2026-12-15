@@ -275,8 +275,14 @@
   width: min(640px, calc(100% - 32px));
   max-height: calc(100dvh - 40px);
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #8bbda0 transparent;
   box-shadow: 0 30px 80px rgb(20 76 45 / 20%);
 }
+.cx-content-dialog::-webkit-scrollbar { width: 7px; }
+.cx-content-dialog::-webkit-scrollbar-track { background: transparent; }
+.cx-content-dialog::-webkit-scrollbar-thumb { background: #8bbda0; border: 2px solid #fff; border-radius: 999px; }
+.cx-content-dialog::-webkit-scrollbar-thumb:hover { background: #4b9b6b; }
 .cx-content-dialog input,
 .cx-content-dialog textarea,
 .cx-content-dialog select {

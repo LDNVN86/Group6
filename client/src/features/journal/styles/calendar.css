@@ -6,6 +6,9 @@
 .wc button { border: 1px solid #deebe4; border-radius: 12px; background: #fff; color: inherit; font-size: 13px; padding: 9px 12px; }
 .wc button:not(:disabled):hover { border-color: #16945f; box-shadow: 0 3px 12px #13714a16; }
 .wc button:disabled { cursor: not-allowed; }
+.wc .cx-content-dialog .btn-close { box-sizing: border-box; width: 38px; height: 38px; flex: 0 0 38px; padding: 0; border: 1px solid #cde7d7; border-radius: 11px; background: #effcf5 url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%2315803d'%3e%3cpath d='M.293.293a1 1 0 0 1 1.414 0L8 6.586 14.293.293a1 1 0 1 1 1.414 1.414L9.414 8l6.293 6.293a1 1 0 0 1-1.414 1.414L8 9.414l-6.293 6.293a1 1 0 0 1-1.414-1.414L6.586 8 .293 1.707a1 1 0 0 1 0-1.414'/%3e%3c/svg%3e") center/15px no-repeat; opacity: 1; }
+.wc .cx-content-dialog .btn-close:hover { border-color: #86d5a4; background-color: #dcfce7; box-shadow: none; }
+.wc .cx-content-dialog .btn-close:focus { outline: 0; box-shadow: 0 0 0 3px #bbf7d0; }
 .wc-controls button { min-width: 38px; }
 .wc-controls .wc-ai { padding-inline: 15px; }
 .wc .wc-ai { border-color: #13794d; background: #13794d; color: #fff; font-weight: 750; }
@@ -38,9 +41,12 @@
 .wc .wc-cell:disabled { cursor: default; color: #64748b; opacity: 1; }
 .wc .wc-cell img, .wc-placeholder { display: grid; place-items: center; flex: 0 0 40px; width: 40px; height: 40px; object-fit: cover; border-radius: 8px; background: #edf6ef; color: #458261; font-size: 18px; }
 .wc-selected-day footer { margin-top: 14px; }
-.wc-selected-day progress { display: block; width: 100%; height: 6px; margin-bottom: 12px; accent-color: #18965f; }
+.wc-calorie-progress { margin-bottom: 14px; }
+.wc-calorie-progress > div { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 6px; color: #60756d; font-size: 11px; }
+.wc-calorie-progress strong { color: #15803d; }
+.wc-calorie-progress progress { display: block; width: 100%; height: 8px; accent-color: #18965f; }
 .wc-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.wc .wc-edit { border-color: #bbefcd; background: #effcf5; color: #15803d; font-weight: 750; }
+.wc .wc-edit { min-width: 116px; min-height: 48px; padding: 12px 24px; border-color: #bbefcd; background: #effcf5; color: #15803d; font-size: 15px; font-weight: 750; }
 .wc .wc-note { margin-top: 13px; font-size: 11px; }
 .wc-picker h3 { font-size: 18px; }
 .wc-options { display: grid; gap: 6px; margin-top: 10px; max-height: 45vh; overflow-y: auto; }

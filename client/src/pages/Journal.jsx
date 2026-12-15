@@ -182,7 +182,24 @@ export default function Journal() {
         );
     }
 
-    const entries = date > today ? [] : data.days[date] || [];
+    const classifyMeals = (day, meals = []) => meals.map((meal) => {
+        const group = String(meal.group || '').toLowerCase();
+        const recipeId = data.plans?.[day]?.[group];
+        const recipe = recipeId == null
+            ? null
+            : catalog.recipes.find((item) => String(item.recipe_id) === String(recipeId));
+        const menuMeal = recipe
+            ? { recipe_id: recipe.recipe_id, name: recipe.recipe_name }
+            : data.customPlans?.[day]?.[group];
+        const sameMenuMeal = menuMeal && (
+            menuMeal.recipe_id != null && meal.recipe_id != null
+                ? String(menuMeal.recipe_id) === String(meal.recipe_id)
+                : String(menuMeal.name || '').trim().toLocaleLowerCase('vi-VN')
+                    === String(meal.name || '').trim().toLocaleLowerCase('vi-VN')
+        );
+        return { ...meal, planned: Boolean(meal.planned || sameMenuMeal) };
+    });
+    const entries = date > today ? [] : classifyMeals(date, data.days[date] || []);
     const sum = totals(entries);
     const profile = data.profile || { height: 0, weight: 0, calorieGoal: 0, goal: 'Chưa thiết lập' };
     const hasMeasurements = hasBodyMeasurements(profile);
@@ -191,7 +208,7 @@ export default function Journal() {
     const percent = profile.calorieGoal ? Math.round((sum.calories / profile.calorieGoal) * 100) : 0;
     const week = weekDates(date);
     const history = week.map((day) => {
-        const meals = day > today ? [] : data.days[day] || [];
+        const meals = day > today ? [] : classifyMeals(day, data.days[day] || []);
         const menuCalories = totals(meals.filter((meal) => meal.planned)).calories;
         const addedCalories = totals(meals.filter((meal) => !meal.planned)).calories;
         return { date: day, menuCalories, addedCalories, calories: menuCalories + addedCalories, recorded: Boolean(meals.length) };
@@ -528,7 +545,9 @@ export default function Journal() {
                                                 }`}
                                         >
                                             <div>
-                                                <strong>{day.recorded ? number(day.calories) : '—'}</strong>
+                                                <strong title={`Tổng: ${number(day.calories)} kcal`}>
+                                                    {day.menuCalories > 0 ? number(day.menuCalories) : '—'}
+                                                </strong>
                                                 {day.recorded && day.addedCalories > 0 && (
                                                     <em className="cx-journal-added-kcal" title={`${number(day.addedCalories)} kcal từ món ngoài menu`}>
                                                         +{number(day.addedCalories)} kcal

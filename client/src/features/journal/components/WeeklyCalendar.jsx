@@ -105,7 +105,10 @@ export default function WeeklyCalendar({ week, date, today, setDate, data, user,
           </div>}
         </div>;
       })}</div>
-      <footer>{goal > 0 && <progress aria-label="Tổng năng lượng thực đơn" max={goal} value={Math.min(kcal, goal)} />}
+      <footer>{goal > 0 && <div className="wc-calorie-progress">
+        <div><span>Tiến độ so với mục tiêu kcal/ngày</span><strong>{Math.round((kcal / goal) * 100)}%</strong></div>
+        <progress aria-label="Tiến độ thực đơn so với mục tiêu kcal mỗi ngày" max={goal} value={Math.min(kcal, goal)} />
+      </div>}
         <div className="wc-actions">
           {!isPast && !isLockedToday && <button className="wc-edit" onClick={() => setEditingDay(isEditing ? null : date)}>{isEditing ? 'Xong' : 'Sửa'}</button>}
           {isToday && <button className="wc-ai" onClick={commitToday} disabled={busy || !Object.values(draft).some(Boolean)}>
@@ -115,7 +118,6 @@ export default function WeeklyCalendar({ week, date, today, setDate, data, user,
         </div>
       </footer>
     </article>
-    <p className="wc-note"><i className="bi bi-lock-fill" /> Ngày đã qua chỉ xem; ngày tương lai chỉ có thể chỉnh sửa. Kcal thực đơn hôm nay được ghi vào nhật ký khi bạn xác nhận.</p>
     {ai && <MealPlanDialog targetDate={date} user={user} catalog={catalog} dietTypeId={user.health_profile?.diet_type_id} onClose={() => setAi(false)} />}
     {slot && <ContentDialog title={slot.group.name + ' · ' + short(slot.day)} onClose={() => !busy && setSlot(null)}>
       <div className="wc-picker">
