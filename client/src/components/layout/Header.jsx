@@ -65,7 +65,8 @@ export default function Header({ dietName = 'Chọn chế độ ăn', onChangeDi
                 {user ? <>
                   <NotificationBell />
                   <Button as={Link} to={user.role === 1 ? '/admin' : '/ho-so'} variant={user.role === 1 ? 'success' : 'light'} className={`cx-account-profile ${user.role === 1 ? 'text-white' : ''}`} onClick={closeMenu}>
-                    <i className={`bi ${user.role === 1 ? 'bi-shield-shaded' : 'bi-person-circle'}`} aria-hidden="true" />
+                    {user.avatar ? <img src={user.avatar} alt="" width="30" height="30" className="rounded-circle" />
+                      : <i className={`bi ${user.role === 1 ? 'bi-shield-shaded' : 'bi-person-circle'}`} aria-hidden="true" />}
                     <span className="text-truncate">{user.role === 1 ? 'Quản trị' : user.full_name}</span>
                   </Button>
                 </> : <>

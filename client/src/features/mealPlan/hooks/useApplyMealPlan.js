@@ -5,16 +5,16 @@ import { emitSyncEvent } from '../../../utils/syncEvents.js';
 import { todayKey, weekDates } from '../../../utils/journal.js';
 
 /** Quản lý các bước xác nhận → lưu khi áp dụng thực đơn AI vào kế hoạch tuần của Nhật Ký. */
-export function useApplyMealPlan(generationId) {
+export function useApplyMealPlan(generationId, targetDate = todayKey()) {
   const [status, setStatus] = useState('idle');
   const [error, setError] = useState('');
-  const week = weekDates(todayKey());
+  const week = weekDates(targetDate);
 
   async function confirm() {
     setStatus('saving');
     setError('');
     try {
-      await workspaceService.applyAiMealPlan({ generationId, date: todayKey() });
+      await workspaceService.applyAiMealPlan({ generationId, date: targetDate });
       emitSyncEvent('JOURNAL_CHANGED', { generationId });
       setStatus('done');
     } catch (failure) {

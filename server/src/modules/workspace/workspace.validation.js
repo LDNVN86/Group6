@@ -40,7 +40,9 @@ export const diaryEntrySchema = z.object({
   fiber: z.number().min(0).max(1000).default(0),
 });
 
+const planSlot = z.object({ group: mealTypeSchema, recipe_id: id });
 export const mealPlanSchema = z.object({
+  initialMeals: z.array(planSlot).max(3).optional(),
   date: dateSchema,
   group: mealTypeSchema,
   recipe_id: id.nullable(),
