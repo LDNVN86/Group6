@@ -518,9 +518,6 @@ export default function Journal() {
                                         </h2>
                                         <p>Ghi chép và phân bổ lượng calo theo từng bữa ăn.</p>
                                     </div>
-                                    <button type="button" onClick={() => setAdding('breakfast')}>
-                                        <i className="bi bi-plus-circle-fill" aria-hidden="true" /> Ghi Thêm Bữa Ăn
-                                    </button>
                                 </div>
                                 <div className="cx-journal-meal-grid">
                                     {mealGroups.map((group) => {
