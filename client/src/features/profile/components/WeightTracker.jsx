@@ -20,7 +20,7 @@ function getBmiBadge(bmi) {
   return <Badge bg={variant} text={variant === 'warning' ? 'dark' : undefined}>{label}</Badge>;
 }
 
-export default function WeightTracker({ height, currentWeight, onWeightRecorded }) {
+export default function WeightTracker({ height, currentWeight, onWeightRecorded, view = 'all' }) {
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -95,7 +95,7 @@ export default function WeightTracker({ height, currentWeight, onWeightRecorded 
 
   return (
     <section className="cx-profile-section mt-4">
-      <div className="cx-profile-section-heading mb-3">
+      {view === 'all' && <div className="cx-profile-section-heading mb-3">
         <div>
           <h2 className="mb-1">
             <i className="bi bi-activity text-success me-2" aria-hidden="true" />
@@ -110,8 +110,9 @@ export default function WeightTracker({ height, currentWeight, onWeightRecorded 
             Chiều cao: <strong>{height} cm</strong>
           </span>
         )}
-      </div>
+      </div>}
 
+      {view !== 'history' && <>
       <Card className="border-0 bg-light p-3 mb-4 rounded-3 shadow-none">
         <Form onSubmit={handleRecord}>
           <Row className="g-2 align-items-center">
@@ -176,8 +177,10 @@ export default function WeightTracker({ height, currentWeight, onWeightRecorded 
           </Alert>
         )}
       </Card>
+      </>}
 
       {/* 4 Trạng thái hiển thị danh sách */}
+      {view !== 'weight' && <>
       {loading && !hasHistory ? (
         <div className="text-center py-4 text-muted">
           <Spinner animation="border" variant="success" size="sm" className="me-2" />
@@ -225,6 +228,7 @@ export default function WeightTracker({ height, currentWeight, onWeightRecorded 
           </Table>
         </div>
       )}
+      </>}
     </section>
   );
 }
