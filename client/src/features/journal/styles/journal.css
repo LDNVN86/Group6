@@ -82,13 +82,23 @@
 .cx-journal-chart > button { padding: 0; border: 0; background: transparent; color: #64748b; text-align: center; }
 .cx-journal-chart > button > div { display: flex; flex-direction: column; justify-content: flex-end; height: 165px; }
 .cx-journal-chart strong { display: block; margin-bottom: 8px; color: #94a3b8; font-size: 10px; }
-.cx-journal-chart span { display: block; width: 100%; border-radius: 20px; background: #57d9ae; }
-.cx-journal-chart > button[aria-label*='chưa ghi'] span { background: #f1f5f9; }
+.cx-journal-chart .cx-journal-added-kcal { display: block; margin: -5px 0 5px; color: #d97706; font-size: 9px; font-style: normal; font-weight: 750; white-space: nowrap; }
+.cx-journal-chart .cx-journal-chart-stack { display: flex; flex-direction: column-reverse; align-self: center; width: 100%; max-width: 110px; min-height: 8px; overflow: hidden; border-radius: 20px; background: #f1f5f9; }
+.cx-journal-chart-stack > span { display: block; width: 100%; flex-shrink: 0; border-radius: 0; }
+.cx-journal-chart-stack > .is-menu { background: #57d9ae; }
+.cx-journal-chart-stack > .is-added { background: #f5a623; }
 .cx-journal-chart small { display: inline-block; margin-top: 10px; padding: 4px 8px; font-size: 11px; font-weight: 750; }
-.cx-journal-chart > button.is-selected span { border: 2px solid #81e5b2; background: linear-gradient(#34d399, #16a34a); }
+.cx-journal-chart > button.is-selected .cx-journal-chart-stack { outline: 2px solid #81e5b2; outline-offset: 2px; }
+.cx-journal-chart > button.is-selected .cx-journal-chart-stack > .is-menu { background: linear-gradient(#34d399, #16a34a); }
+.cx-journal-chart > button.is-selected .cx-journal-chart-stack > .is-added { background: #d97706; }
 .cx-journal-chart > button.is-selected strong { color: #15803d; }
 .cx-journal-chart > button.is-selected small { border-radius: 9px; background: #dcfce7; color: #15803d; }
 .cx-journal-chart-note { margin: 15px 0 0; color: #94a3b8; font-size: 10px; }
+.cx-journal-chart-legend { display: flex; flex-wrap: wrap; gap: 15px; margin-top: 12px; color: #64748b; font-size: 10px; }
+.cx-journal-chart-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.cx-journal-chart-legend i { width: 9px; height: 9px; border-radius: 50%; }
+.cx-journal-chart-legend i.is-menu { background: #57d9ae; }
+.cx-journal-chart-legend i.is-added { background: #f5a623; }
 .cx-journal-notice { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; margin: 0 0 18px; border: 1px solid #bbefcd; border-radius: 14px; background: #effcf5; color: #15803d; font-size: 12px; }
 .cx-journal-notice button { border: 0; background: transparent; color: #15803d; font-size: 22px; }
 .cx-journal-entry-form label { display: block; margin-bottom: 15px; color: #43536a; font-size: 13px; font-weight: 700; }
@@ -104,8 +114,13 @@
 .cx-journal-plan-grid header span { color: #8191a7; font-size: 11px; }
 .cx-journal-plan-grid label { display: block; margin-bottom: 12px; color: #43536a; font-size: 11px; font-weight: 700; }
 .cx-journal-plan-grid select { display: block; width: 100%; padding: 8px; margin-top: 6px; border: 1px solid #e6edf5; border-radius: 10px; background: #fff; color: #64748b; font: inherit; font-size: 11px; }
+.cx-journal-plan-value { display: block; min-height: 34px; padding: 9px; margin-top: 6px; border: 1px solid #e6edf5; border-radius: 10px; background: #fff; color: #64748b; font-size: 11px; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
 .cx-journal-plan-grid p { margin: 15px 0; color: #64748b; font-size: 12px; }
+.cx-journal-plan-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.cx-journal-plan-actions.is-single { grid-template-columns: 1fr; }
 .cx-journal-plan-grid button { width: 100%; padding: 10px; border: 0; border-radius: 11px; background: #16a34a; color: #fff; font-size: 11px; font-weight: 750; }
+.cx-journal-plan-grid button.cx-journal-plan-edit { border: 1px solid #bbefcd; background: #effcf5; color: #15803d; }
+.cx-journal-plan-grid button.cx-journal-plan-edit:hover { background: #dcfce7; }
 .cx-journal-plan-grid button:disabled { background: #e2e8f0; color: #8191a7; }
 @media (max-width: 1100px) {
   .cx-journal-macros { grid-template-columns: 1fr 1fr; }
@@ -134,7 +149,7 @@
   .cx-journal-section-heading > button { padding: 10px 12px; font-size: 11px; }
   .cx-journal-history { padding: 19px; }
   .cx-journal-chart { gap: 6px; }
-  .cx-journal-chart span { border-radius: 9px; }
+  .cx-journal-chart-stack > span { border-radius: 0; }
   .cx-journal-chart strong { font-size: 9px; }
   .cx-journal-chart small { padding: 3px 4px; font-size: 9px; }
   .cx-journal-meal-items > div { padding: 10px; gap: 7px; }
