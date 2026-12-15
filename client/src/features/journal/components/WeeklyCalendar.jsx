@@ -22,6 +22,7 @@ export default function WeeklyCalendar({ week, date, today, setDate, data, user,
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [ai, setAi] = useState(false);
+  const [editingDay, setEditingDay] = useState(null);
   const recipes = new Map(catalog.recipes.map(r => [String(r.recipe_id), r]));
   const allergies = new Set(user.allergies?.map(a => a.ingredient_id));
   const conflicts = recipe => recipe?.recipeIngredients?.filter(p => allergies.has(p.ingredient_id)).map(p => p.ingredient.name) || [];
@@ -29,10 +30,13 @@ export default function WeeklyCalendar({ week, date, today, setDate, data, user,
   const results = slot ? catalog.recipes.filter(r => normalizeSearch(r.recipe_name).includes(normalizeSearch(query))) : [];
 
   function menu(day, group) {
-    if (day <= today && (day !== today || data.days[day]?.length || !draft[group])) return data.days[day]?.find(m => m.planned && m.group === group);
-    const recipe = recipes.get(day === today ? String(draft[group]) : data.plans[day]?.[group]);
+    if (day < today) return data.days[day]?.find(m => m.planned && m.group === group);
+    const hasDraft = day === today && Object.prototype.hasOwnProperty.call(draft, group);
+    const recipeId = hasDraft ? draft[group] : data.plans[day]?.[group];
+    if (hasDraft && !recipeId) return null;
+    const recipe = recipes.get(String(recipeId));
     return recipe ? { name: recipe.recipe_name, calories: recipe.total_calories, recipe_id: recipe.recipe_id }
-      : data.customPlans[day]?.[group];
+      : data.customPlans?.[day]?.[group] || data.days?.[day]?.find(m => m.planned && m.group === group);
   }
 
   async function commitToday() {
@@ -58,51 +62,62 @@ export default function WeeklyCalendar({ week, date, today, setDate, data, user,
     } finally { setBusy(false); }
   }
 
+  const selectedIndex = week.indexOf(date);
+  const isPast = date < today;
+  const isToday = date === today;
+  const isLockedToday = isToday && Boolean(data.days[date]?.length);
+  const isEditing = editingDay === date && !isPast && !isLockedToday;
+  const meals = mealGroups.map(group => menu(date, group.id));
+  const kcal = Math.round(meals.reduce((sum, meal) => sum + (meal?.calories || 0), 0));
+
   return <section className="wc" aria-label="Kế hoạch tuần">
     <header>
       <div><h1>Thực đơn tuần</h1><p>{short(week[0])} – {short(week[6])}/{week[6].slice(0, 4)} · {goal ? goal + ' kcal/ngày' : 'Chưa đặt mục tiêu'}</p></div>
       <div className="wc-controls">
-        <button aria-label="Tuần trước" onClick={() => setDate(shift(date, -1))}><i className="bi bi-chevron-left" /></button>
-        <button onClick={() => setDate(today)}>Hôm nay</button>
-        <button aria-label="Tuần sau" onClick={() => setDate(shift(date, 1))}><i className="bi bi-chevron-right" /></button>
+        <button aria-label="Tuần trước" onClick={() => { setEditingDay(null); setDate(shift(date, -1)); }}><i className="bi bi-chevron-left" /></button>
+        <button onClick={() => { setEditingDay(null); setDate(today); }}>Hôm nay</button>
+        <button aria-label="Tuần sau" onClick={() => { setEditingDay(null); setDate(shift(date, 1)); }}><i className="bi bi-chevron-right" /></button>
         {week[6] >= today && <button className="wc-ai" onClick={() => setAi(true)}><i className="bi bi-stars" /> Tạo menu AI</button>}
       </div>
     </header>
-    <div className="wc-days">{week.map((day, i) =>
-      <button key={day} aria-pressed={date === day} onClick={() => setDate(day)}>{labels[i]}<strong>{day.slice(8)}</strong></button>)}</div>
-    <div className="wc-grid">
-      {week.map((day, i) => {
-        const locked = day < today || (day === today && Boolean(data.days[day]?.length));
-        const meals = mealGroups.map(group => menu(day, group.id));
-        const kcal = Math.round(meals.reduce((sum, m) => sum + (m?.calories || 0), 0));
-        return <article key={day} className={[day === today ? 'current' : '', locked ? 'locked' : '', day === date ? 'selected' : ''].join(' ')}>
-          <button className="wc-heading" onClick={() => day <= today ? onView(day) : setDate(day)}>
-            {locked && <i className="bi bi-lock-fill" />} {day === today ? 'Hôm nay' : labels[i]} · {short(day)}
-          </button>
-          {mealGroups.map((group, index) => {
-            const meal = meals[index];
-            const recipe = recipes.get(String(meal?.recipe_id));
-            const warning = conflicts(recipe);
-            return <button key={group.id} className="wc-cell" disabled={locked && !meal}
-              aria-label={[short(day), group.name, meal?.name || 'Chọn món'].join(' · ')}
-              onClick={() => { setQuery(''); setSlot({ day, group, meal, recipe, locked }); }}>
-              <small>{['Sáng', 'Trưa', 'Tối', 'Bữa phụ'][index]}</small>
-              {meal ? <>
-                <Photo key={recipe?.image} recipe={recipe} icon={group.icon} />
-                <strong>{meal.name}</strong>
-                <span>{Math.round(meal.calories || 0)} kcal</span>
-                {!!warning.length && <em>Dị ứng · {warning.join(', ')}</em>}
-              </> : <span className="wc-empty">{locked ? '—' : '＋ Chọn món'}</span>}
-            </button>;
-          })}
-          <footer><strong>{kcal} kcal</strong>{goal > 0 && <progress aria-label="Tổng năng lượng thực đơn" max={goal} value={Math.min(kcal, goal)} />}
-            {day === today && !locked && meals.some(Boolean) &&
-              <button className="wc-ai mt-2" onClick={commitToday} disabled={busy}>Chốt hôm nay</button>}
-          </footer>
-        </article>;
-      })}
-    </div>
-    <p className="wc-note"><i className="bi bi-lock-fill" /> Ngày đã chốt chỉ xem được. Tổng kcal ở đây chỉ tính món trong thực đơn.</p>
+    <div className="wc-days" aria-label="Chọn ngày trong tuần">{week.map((day, i) =>
+      <button key={day} aria-pressed={date === day} className={day === today ? 'is-today' : ''}
+        onClick={() => { setEditingDay(null); setDate(day); }}>{labels[i]}<strong>{day.slice(8)}</strong>
+        {mealGroups.some(group => menu(day, group.id)) && <i aria-label="Có thực đơn" />}</button>)}</div>
+    <article className={['wc-selected-day', isToday ? 'current' : '', isPast || isLockedToday ? 'locked' : ''].join(' ')}>
+      <header><div><h2>{isToday ? 'Hôm nay' : labels[selectedIndex]} · {short(date)}</h2>
+        <p>{new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(`${date}T12:00:00Z`))}</p></div>
+        <strong>{kcal} kcal</strong></header>
+      <div className="wc-meals">{mealGroups.map((group, index) => {
+        const meal = meals[index];
+        const recipe = recipes.get(String(meal?.recipe_id));
+        const warning = conflicts(recipe);
+        return <div key={group.id} className="wc-meal-row">
+          <small>{['Bữa sáng', 'Bữa trưa', 'Bữa tối', 'Bữa phụ'][index]}</small>
+          {isEditing ? <button className="wc-cell" disabled={busy}
+            aria-label={[short(date), group.name, meal?.name || 'Chọn món'].join(' · ')}
+            onClick={() => { setQuery(''); setSlot({ day: date, group, meal, recipe, locked: false }); }}>
+            {meal ? <><Photo key={recipe?.image} recipe={recipe} icon={group.icon} /><strong>{meal.name}</strong><span>{Math.round(meal.calories || 0)} kcal</span>
+              {!!warning.length && <em>Dị ứng · {warning.join(', ')}</em>}</> : <span className="wc-empty">＋ Chọn món</span>}
+          </button> : <div className="wc-meal-detail">
+            {meal ? <><strong>{meal.name}</strong><span>{Math.round(meal.calories || 0)} kcal</span>
+              {!!warning.length && <em>Dị ứng · {warning.join(', ')}</em>}</> : <span className="wc-empty">Chưa có món</span>}
+          </div>}
+        </div>;
+      })}</div>
+      <footer>{goal > 0 && <div className="wc-calorie-progress">
+        <div><span>Tiến độ so với mục tiêu kcal/ngày</span><strong>{Math.round((kcal / goal) * 100)}%</strong></div>
+        <progress aria-label="Tiến độ thực đơn so với mục tiêu kcal mỗi ngày" max={goal} value={Math.min(kcal, goal)} />
+      </div>}
+        <div className="wc-actions">
+          {!isPast && !isLockedToday && <button className="wc-edit" onClick={() => setEditingDay(isEditing ? null : date)}>{isEditing ? 'Xong' : 'Sửa'}</button>}
+          {isToday && <button className="wc-ai" onClick={commitToday} disabled={busy || !Object.values(draft).some(Boolean)}>
+            {isLockedToday ? 'Hôm nay đã ghi nhật ký' : 'Ghi vào nhật ký'}
+          </button>}
+          {isPast && <button className="wc-ai" onClick={() => onView(date)}>Xem nhật ký</button>}
+        </div>
+      </footer>
+    </article>
     {ai && <MealPlanDialog targetDate={date} user={user} catalog={catalog} dietTypeId={user.health_profile?.diet_type_id} onClose={() => setAi(false)} />}
     {slot && <ContentDialog title={slot.group.name + ' · ' + short(slot.day)} onClose={() => !busy && setSlot(null)}>
       <div className="wc-picker">
