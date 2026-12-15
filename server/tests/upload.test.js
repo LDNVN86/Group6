@@ -10,7 +10,7 @@ process.env.UPLOAD_DIR = uploadDir;
 
 const { default: express } = await import('express');
 const { errorHandler } = await import('../src/middleware/error.middleware.js');
-const { extensionMatches, mediaKindOf, sniffMediaType } = await import('../src/middleware/upload.middleware.js');
+const { MEDIA_RULES, extensionMatches, mediaKindOf, sniffMediaType } = await import('../src/middleware/upload.middleware.js');
 const { createUploadRouter, createUploadsStatic } = await import('../src/modules/uploads/uploads.routes.js');
 
 const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypmp42'), Buffer.alloc(2048, 7)]);
@@ -46,6 +46,33 @@ async function upload(parts) {
   const response = await fetch(`${baseUrl}/api/upload/post-media`, { method: 'POST', body: form });
   return { status: response.status, body: await response.json() };
 }
+
+// Optional disk-backed boundary check. Stream one chunk at a time, never allocate a 10 GiB Buffer.
+test('real multipart boundary: 10 GiB accepted, one extra byte rejected', {
+  skip: process.env.LARGE_UPLOAD_TEST !== '1', timeout: 600000,
+}, async () => {
+  const chunk = Buffer.alloc(1024 ** 2);
+  const size = 10 * 1024 ** 3;
+  for (const extra of [0, 1]) {
+    async function* body() {
+      yield Buffer.from('--g6test\r\nContent-Disposition: form-data; name="files"; filename="limit.mp4"\r\nContent-Type: video/mp4\r\n\r\n');
+      yield MP4;
+      for (let n = size - MP4.length + extra; n > 0; n -= chunk.length) yield chunk.subarray(0, n);
+      yield Buffer.from('\r\n--g6test--\r\n');
+    }
+    const res = await fetch(baseUrl + '/api/upload/post-media', {
+      method: 'POST', duplex: 'half', body: body(), headers: { 'Content-Type': 'multipart/form-data; boundary=g6test' },
+    });
+    const json = await res.json();
+    assert.equal(res.status, extra ? 413 : 201);
+    if (!extra) {
+      const file = json.data.files[0];
+      const saved = path.join(uploadDir, 'videos', path.basename(file.url));
+      assert.equal(fs.statSync(saved).size, size);
+      fs.unlinkSync(saved);
+    }
+  }
+});
 
 function storedFiles() {
   return fs.readdirSync(uploadDir, { recursive: true }).filter((name) => /\.\w+$/.test(String(name)));
@@ -114,15 +141,18 @@ test('rejects a file whose content is not really a video and removes it', async 
   assert.equal(storedFiles().length, before, 'rejected uploads must not stay on disk');
 });
 
-test('rejects oversized images (10 MB) and videos (50 MB) with 413', async () => {
-  const bigImage = Buffer.concat([PNG, Buffer.alloc(10 * 1024 * 1024)]);
-  const image = await upload([{ data: bigImage, type: 'image/png', name: 'big.png' }]);
-  assert.equal(image.status, 413);
-  assert.equal(image.body.details.code, 'FILE_TOO_LARGE');
-
-  const bigVideo = Buffer.concat([MP4, Buffer.alloc(50 * 1024 * 1024)]);
-  const video = await upload([{ data: bigVideo, type: 'video/mp4', name: 'big.mp4' }]);
-  assert.equal(video.status, 413);
+test('accepts uploads beyond both old limits and enforces 10 GiB per file', async () => {
+  const { validateImageFile, validateVideoFile } = await import('../../client/src/utils/postAttachments.js');
+  const limit = 10 * 1024 ** 3;
+  for (const [kind, type, validate] of [['image', 'image/png', validateImageFile], ['video', 'video/mp4', validateVideoFile]]) {
+    assert.equal(MEDIA_RULES[kind].maxBytes, limit);
+    assert.equal(validate({ type, size: limit }), '');
+    assert.match(validate({ type, size: limit + 1 }), /10 GB/);
+  }
+  const image = await upload([{ data: Buffer.concat([PNG, Buffer.alloc(10 * 1024 ** 2)]), type: 'image/png', name: 'big.png' }]);
+  assert.equal(image.status, 201);
+  const video = await upload([{ data: Buffer.concat([MP4, Buffer.alloc(50 * 1024 ** 2)]), type: 'video/mp4', name: 'big.mp4' }]);
+  assert.equal(video.status, 201);
 });
 
 test('rejects requests without files or with too many files', async () => {

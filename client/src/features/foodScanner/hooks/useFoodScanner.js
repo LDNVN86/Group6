@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { analyzeIngredients } from '../../../utils/foodScanner.js';
 import { analyzeFoodImage, fileToBase64 } from '../../../services/foodScannerService.js';
 
-const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+import { MAX_IMAGE_BYTES } from '../../../utils/postAttachments.js';
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const allergyKey = (allergies) => JSON.stringify([...allergies].sort());
 
@@ -31,7 +31,7 @@ export function useFoodScanner(dietId, allergies = [], allergyError = '') {
     const version = ++fileVersion.current;
     setPhoto(null);
     if (!IMAGE_TYPES.includes(file.type)) return setState({ contextKey, error: 'Vui lòng chọn ảnh JPG, PNG hoặc WebP.' });
-    if (file.size > MAX_IMAGE_BYTES) return setState({ contextKey, error: 'Ảnh quá lớn. Vui lòng chọn ảnh tối đa 10 MB.' });
+    if (file.size > MAX_IMAGE_BYTES) return setState({ contextKey, error: 'Ảnh quá lớn. Vui lòng chọn ảnh tối đa 10 GB.' });
     try {
       const image = await fileToBase64(file);
       if (version === fileVersion.current) setPhoto({ ...image, name: file.name });

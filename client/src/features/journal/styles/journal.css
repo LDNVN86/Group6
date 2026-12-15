@@ -106,37 +106,6 @@
 .cx-journal-entry-form > div { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
 .cx-journal-entry-form > p { margin: 0 0 16px; color: #8191a7; font-size: 12px; line-height: 1.7; }
 .cx-journal-entry-form > button { width: 100%; padding: 12px; border: 0; border-radius: 13px; background: #16a34a; color: #fff; font-size: 14px; font-weight: 750; }
-.cx-journal-planner { padding: 25px; border: 1px solid #edf2f7; border-radius: 26px; background: #fff; }
-.cx-journal-week-navigation { display: flex; align-items: center; gap: 10px; padding: 5px; border: 1px solid #e6edf5; border-radius: 13px; background: #f8fafc; }
-.cx-journal-week-navigation button { display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 10px; background: #fff; color: #15803d; }
-.cx-journal-week-navigation button:hover { background: #dcfce7; }
-.cx-journal-week-navigation strong { min-width: 108px; color: #526174; font-size: 11px; text-align: center; }
-.cx-journal-week-calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
-.cx-journal-week-calendar button { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; padding: 12px 8px 9px; border: 1px solid #e6edf5; border-radius: 15px; background: #f8fafc; color: #64748b; }
-.cx-journal-week-calendar button:hover { border-color: #bbefcd; background: #f0fdf4; }
-.cx-journal-week-calendar button > span { font-size: 10px; font-weight: 700; text-transform: capitalize; }
-.cx-journal-week-calendar button > strong { color: #334155; font-size: 18px; }
-.cx-journal-week-calendar button > i { width: 5px; height: 5px; border-radius: 50%; background: transparent; }
-.cx-journal-week-calendar button > i.has-meals { background: #22c55e; }
-.cx-journal-week-calendar button.is-today { border-color: #86d5a4; }
-.cx-journal-week-calendar button.is-selected { border-color: #16a34a; background: #16a34a; color: #fff; box-shadow: 0 4px 10px #16a34a22; }
-.cx-journal-week-calendar button.is-selected > strong { color: #fff; }
-.cx-journal-week-calendar button.is-selected > i.has-meals { background: #fff; }
-.cx-journal-selected-day { padding: 22px; border: 1px solid #e6edf5; border-radius: 20px; background: #f8fafc; }
-.cx-journal-selected-day > header { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 18px; padding-bottom: 15px; border-bottom: 1px solid #e6edf5; }
-.cx-journal-selected-day > header h2 { margin: 0 0 4px; color: #15803d; font-size: 17px; font-weight: 800; text-transform: capitalize; }
-.cx-journal-selected-day > header span { color: #8191a7; font-size: 11px; }
-.cx-journal-selected-day > header > strong { color: #334155; font-size: 13px; white-space: nowrap; }
-.cx-journal-selected-meals { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
-.cx-journal-selected-meals label { display: block; margin-bottom: 13px; color: #43536a; font-size: 11px; font-weight: 700; }
-.cx-journal-selected-meals select { display: block; width: 100%; padding: 8px; margin-top: 6px; border: 1px solid #e6edf5; border-radius: 10px; background: #fff; color: #64748b; font: inherit; font-size: 11px; }
-.cx-journal-plan-value { display: block; min-height: 34px; padding: 9px; margin-top: 6px; border: 1px solid #e6edf5; border-radius: 10px; background: #fff; color: #64748b; font-size: 11px; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
-.cx-journal-plan-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
-.cx-journal-plan-actions.is-single { grid-template-columns: 1fr; }
-.cx-journal-selected-day .cx-journal-plan-actions button { width: 100%; padding: 10px; border: 0; border-radius: 11px; background: #16a34a; color: #fff; font-size: 11px; font-weight: 750; }
-.cx-journal-selected-day .cx-journal-plan-actions button.cx-journal-plan-edit { border: 1px solid #bbefcd; background: #effcf5; color: #15803d; }
-.cx-journal-selected-day .cx-journal-plan-actions button.cx-journal-plan-edit:hover { background: #dcfce7; }
-.cx-journal-selected-day .cx-journal-plan-actions button:disabled { background: #e2e8f0; color: #8191a7; }
 @media (max-width: 1100px) {
   .cx-journal-macros { grid-template-columns: 1fr 1fr; }
   .cx-journal-overview { gap: 22px; padding: 24px; }
@@ -157,7 +126,7 @@
   .cx-journal-macros article > div { flex-wrap: wrap; gap: 6px; }
   .cx-journal-macros h2 { font-size: 10px; }
   .cx-journal-macros p { font-size: 9px; line-height: 1.6; }
-  .cx-journal-meal-grid, .cx-journal-selected-meals { grid-template-columns: 1fr; }
+  .cx-journal-meal-grid { grid-template-columns: 1fr; }
   .cx-journal-meal-card { padding: 18px; border-radius: 22px; }
   .cx-journal-section-heading h2 { font-size: 17px; }
   .cx-journal-section-heading > button { padding: 10px 12px; font-size: 11px; }
@@ -168,15 +137,6 @@
   .cx-journal-chart small { padding: 3px 4px; font-size: 9px; }
   .cx-journal-meal-items > div { padding: 10px; gap: 7px; }
   .cx-journal-meal-items > div > span { font-size: 10px; }
-  .cx-journal-planner { padding: 18px; }
-  .cx-journal-week-calendar { gap: 5px; }
-  .cx-journal-week-calendar button { gap: 4px; padding: 9px 3px 7px; border-radius: 11px; }
-  .cx-journal-week-calendar button > span { font-size: 8px; }
-  .cx-journal-week-calendar button > strong { font-size: 15px; }
-  .cx-journal-week-navigation { gap: 4px; }
-  .cx-journal-week-navigation strong { min-width: 90px; font-size: 9px; }
-  .cx-journal-selected-day { padding: 15px; }
-  .cx-journal-selected-day > header { align-items: flex-start; flex-direction: column; }
 }
 .cx-journal-ai-meal { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; padding: 12px 14px; border: 1px dashed #86d5a4; border-radius: 15px; background: #f0fdf4; }
 .cx-journal-ai-meal > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }

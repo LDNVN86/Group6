@@ -1,10 +1,10 @@
 ﻿// client/src/utils/postAttachments.js
 // Giới hạn phải khớp với server/src/middleware/upload.middleware.js (REQ-NFR-04).
-const MB = 1024 * 1024;
+const MAX_BYTES = 10 * 1024 ** 3;
 export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 export const VIDEO_TYPES = ['video/mp4', 'video/webm'];
-export const MAX_IMAGE_BYTES = 10 * MB;
-export const MAX_VIDEO_BYTES = 50 * MB;
+export const MAX_IMAGE_BYTES = MAX_BYTES;
+export const MAX_VIDEO_BYTES = MAX_BYTES;
 export const VIDEO_ACCEPT = VIDEO_TYPES.join(',');
 export const IMAGE_ACCEPT = IMAGE_TYPES.join(',');
 export const POST_MEDIA_ACCEPT = [...IMAGE_TYPES, ...VIDEO_TYPES].join(',');
@@ -18,7 +18,7 @@ export function validateVideoFile(file) {
   if (!videoTypes.has(file.type))
     return `File “${file.name}” không được hỗ trợ. Vui lòng chọn video MP4 hoặc WebM.`;
   if (file.size > MAX_VIDEO_BYTES)
-    return `File “${file.name}” quá lớn. Video tối đa 50 MB.`;
+    return `File “${file.name}” quá lớn. Video tối đa 10 GB.`;
   return '';
 }
 
@@ -27,7 +27,7 @@ export function validateImageFile(file) {
   if (!imageTypes.has(file.type))
     return `File “${file.name}” không được hỗ trợ. Vui lòng chọn ảnh JPG, PNG, WebP hoặc GIF.`;
   if (file.size > MAX_IMAGE_BYTES)
-    return `File “${file.name}” quá lớn. Ảnh tối đa 10 MB.`;
+    return `File “${file.name}” quá lớn. Ảnh tối đa 10 GB.`;
   return '';
 }
 

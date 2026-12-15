@@ -4,8 +4,8 @@ import { useApplyMealPlan } from '../hooks/useApplyMealPlan.js';
 
 const formatDay = (day) => day.slice(8) + '/' + day.slice(5, 7);
 
-export default function ApplyToJournal({ generationId, onOpenJournal }) {
-  const apply = useApplyMealPlan(generationId);
+export default function ApplyToJournal({ targetDate, generationId, onOpenJournal }) {
+  const apply = useApplyMealPlan(generationId, targetDate);
   const week = `${formatDay(apply.weekStart)} – ${formatDay(apply.weekEnd)}`;
   if (apply.status === 'done') {
     return (
@@ -20,7 +20,7 @@ export default function ApplyToJournal({ generationId, onOpenJournal }) {
   }
   return (
     <div className="cx-mp-apply" role="group" aria-label="Xác nhận áp dụng thực đơn">
-      <p>Các món trong kế hoạch tuần {week} sẽ được thay bằng thực đơn này. Nhật ký bạn đã ghi không bị ảnh hưởng.</p>
+      <p>Áp dụng cho các ngày sắp tới trong tuần {week}. Hôm nay chỉ được thêm nếu chưa có thực đơn hoặc nhật ký. Các ngày đã chốt được giữ nguyên.</p>
       {apply.error && <p role="alert" className="text-danger">{apply.error}</p>}
       <button type="button" className="btn btn-success" disabled={apply.status === 'saving'} onClick={apply.confirm}>
         {apply.status === 'saving' && <span className="spinner-border spinner-border-sm" aria-hidden="true" />} Xác nhận áp dụng

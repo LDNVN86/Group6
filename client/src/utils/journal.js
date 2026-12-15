@@ -7,7 +7,7 @@ export const mealGroups = [
   { id: 'snack', name: 'Bữa Phụ & Trái Cây', icon: 'apple', tone: 'purple' },
 ];
 export function todayKey(now = new Date()) {
-  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
   const part = (type) => parts.find((item) => item.type === type).value;
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
@@ -23,8 +23,4 @@ export function weekDates(date) {
 }
 export function totals(entries = []) {
   return entries.reduce((sum, entry) => Object.fromEntries(Object.entries(sum).map(([key, value]) => [key, Math.round((value + entry[key]) * 10) / 10])), { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 });
-}
-/** Món AI gợi ý của một ngày, bổ sung chất xơ để dùng chung với `totals`. */
-export function aiMealsOf(customPlans, day) {
-  return Object.values(customPlans?.[day] || {}).map((meal) => ({ ...meal, fiber: 0 }));
 }

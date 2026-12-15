@@ -25,7 +25,7 @@ export default function PostVideoFields({
         <Form.Control.Feedback type="invalid">{errors.videoUrl?.message}</Form.Control.Feedback>
         <div className="d-flex align-items-center justify-content-between mt-1">
           <Form.Text className="text-muted small">
-            Hỗ trợ link YouTube (tự động lấy ảnh bìa) hoặc tệp MP4, WebM tối đa 50 MB.
+            Hỗ trợ link YouTube (tự động lấy ảnh bìa) hoặc tệp MP4, WebM tối đa 10 GB.
           </Form.Text>
           <label className="btn btn-outline-secondary btn-sm rounded-3 py-0 px-2 mt-1 cursor-pointer">
             <i className="bi bi-upload me-1" /> Tải video từ máy

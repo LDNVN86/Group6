@@ -1,3 +1,4 @@
+import { lockMenu, requireToday, todayVN } from '../meal-plans/day.js';
 import { prisma } from '../../config/prisma.js';
 import { AppError } from '../../middleware/error.middleware.js';
 import { normalizeText, targetDailyCalories } from '../ai/ai.mealPlanner.js';
@@ -303,6 +304,7 @@ export async function listModerationJobs(userId, { page, limit }) {
 
 /** Health targets, food diary by day and weekly plan of the member (REQ-USR-04). */
 export async function getJournal(userId) {
+  await syncDiary(userId);
   const [profile, preferences, diaries, plans] = await Promise.all([
     prisma.healthProfile.findUnique({ where: { user_id: userId } }),
     prisma.profilePreference.findUnique({ where: { user_id: userId } }),
@@ -344,6 +346,7 @@ export async function getJournal(userId) {
     if (!diary.consumed_date) continue;
     (journal.days[dateKey(diary.consumed_date)] ??= []).push({
       id: diary.diary_id,
+      planned: Boolean(diary.plan_key),
       recipe_id: diary.recipe_id,
       name: diary.custom_food_name || diary.recipe?.recipe_name || 'Món ăn',
       group: MEAL_GROUPS[diary.meal_type],
@@ -356,6 +359,7 @@ export async function getJournal(userId) {
     });
   }
 
+  const latest = new Map();
   for (const plan of plans) {
     for (const detail of plan.details) {
       const day = new Date(plan.start_date);
@@ -363,12 +367,18 @@ export async function getJournal(userId) {
       const key = dateKey(day);
       const group = MEAL_GROUPS[detail.meal_type];
       if (!group) continue;
+      const slot = key + group;
+      if (latest.get(slot) > detail.plan_detail_id) continue;
+      latest.set(slot, detail.plan_detail_id);
+      delete journal.plans[key]?.[group];
+      delete journal.customPlans[key]?.[group];
       // Meals applied from an AI menu keep their own portion and calories ("Phở chay (1,5 phần)"),
       // so they are shown as AI suggestions instead of the plain one-portion recipe.
       if (detail.recipe_id && !detail.custom_food_name) {
         (journal.plans[key] ??= {})[group] = String(detail.recipe_id);
       } else if (detail.custom_food_name) {
         (journal.customPlans[key] ??= {})[group] = {
+          recipe_id: detail.recipe_id,
           name: detail.custom_food_name,
           calories: detail.calories || 0,
           protein: detail.protein || 0,
@@ -412,6 +422,9 @@ async function assertRecipeExists(tx, recipeId) {
 
 export async function addDiaryEntry(userId, data) {
   return prisma.$transaction(async (tx) => {
+    await lockMenu(tx, userId);
+    requireToday(data.date);
+    await snapshotDue(tx, userId, data.date);
     if (data.recipe_id) await assertRecipeExists(tx, data.recipe_id);
     return tx.foodDiary.create({
       data: {
@@ -431,13 +444,14 @@ export async function addDiaryEntry(userId, data) {
           },
         },
       },
-      include: { nutrients: true },
+      include: { nutrients: true, recipe: true },
     });
-  });
+  }, { timeout: 60000 });
 }
 
 export async function deleteDiaryEntry(userId, diaryId) {
-  const result = await prisma.foodDiary.deleteMany({ where: { diary_id: diaryId, user_id: userId } });
+  await syncDiary(userId);
+  const result = await prisma.foodDiary.deleteMany({ where: { diary_id: diaryId, user_id: userId, plan_key: null, consumed_date: new Date(todayVN()) } });
   if (!result.count) throw new AppError('Không tìm thấy nhật ký của bạn.', 404);
   return { deleted: true };
 }
@@ -464,17 +478,44 @@ async function findOrCreateWeekPlan(tx, userId, date, attributes = {}) {
   });
 }
 
-/** Sets (or clears, with recipe_id = null) one meal slot of the weekly plan. */
-export async function setMealPlan(userId, { date, group, recipe_id: recipeId }) {
+// The separate meal-plans API also allows weeks starting on days other than Monday.
+async function clearSlots(tx, userId, dates, group) {
+  const targets = dates.map(date => new Date(date)).sort((a, b) => a - b);
+  const plans = await tx.mealPlan.findMany({
+    where: { user_id: userId, start_date: { gte: new Date(targets[0].getTime() - 6 * 86400000), lte: targets.at(-1) } },
+    select: { plan_id: true, start_date: true },
+  });
+  const slots = plans.map(plan => ({
+    plan_id: plan.plan_id,
+    day_of_week: { in: targets.map(day => (day - plan.start_date) / 86400000 + 1).filter(n => n >= 1 && n <= 7) },
+  }));
+  if (slots.length) await tx.mealPlanDetail.deleteMany({ where: { OR: slots, meal_type: group } });
+}
+
+export async function setMealPlan(userId, { date, group, recipe_id: recipeId, initialMeals = [] }) {
   return prisma.$transaction(async (tx) => {
-    if (recipeId) await assertRecipeExists(tx, recipeId);
+    await lockMenu(tx, userId);
+    const today = todayVN();
+    if (date < today || (date === today && (!recipeId || await hasMenu(tx, userId, date)))) {
+      throw new AppError('Thực đơn ngày này đã khóa.', 409);
+    }
+    const meals = [{ group, recipe_id: recipeId }, ...initialMeals];
+    if ((initialMeals.length && date !== today) || new Set(meals.map(m => m.group)).size !== meals.length) {
+      throw new AppError('Danh sách bữa ăn không hợp lệ.', 400);
+    }
     const plan = await findOrCreateWeekPlan(tx, userId, date);
     const dayOfWeek = ((new Date(date).getUTCDay() + 6) % DAYS_IN_WEEK) + 1;
-    const slot = { plan_id: plan.plan_id, day_of_week: dayOfWeek, meal_type: group };
-    await tx.mealPlanDetail.deleteMany({ where: slot });
-    if (recipeId) await tx.mealPlanDetail.create({ data: { ...slot, recipe_id: recipeId } });
+    if (date !== today) await clearSlots(tx, userId, [date], group);
+    for (const meal of meals) {
+      if (!meal.recipe_id) continue;
+      await assertRecipeExists(tx, meal.recipe_id);
+      await tx.mealPlanDetail.create({ data: {
+        plan_id: plan.plan_id, day_of_week: dayOfWeek, meal_type: meal.group, recipe_id: meal.recipe_id,
+      } });
+    }
+    if (date === today) await snapshotDue(tx, userId, today);
     return { saved: true };
-  });
+  }, { timeout: 60000 });
 }
 
 function diaryFromPlanDetail(detail) {
@@ -498,51 +539,88 @@ function diaryFromPlanDetail(detail) {
     }
   }
   return {
-    diary: { recipe_id: detail.recipe.recipe_id, calories: detail.recipe.total_calories ?? 0 },
+    diary: { recipe_id: detail.recipe.recipe_id, custom_food_name: detail.recipe.recipe_name, calories: detail.recipe.total_calories ?? 0 },
     nutrients,
   };
 }
 
-/** Copies the planned meals of one day into the food diary. */
-export async function recordPlanToDiary(userId, { date }) {
-  return prisma.$transaction(async (tx) => {
-    const day = new Date(date);
-    const existing = await tx.foodDiary.count({ where: { user_id: userId, consumed_date: day } });
-    if (existing > 0) throw new AppError('Ngày này đã có nhật ký.', 409);
-
-    const plans = await tx.mealPlan.findMany({
-      where: { user_id: userId, start_date: { lte: day }, end_date: { gte: day } },
-      include: {
-        details: { include: { recipe: { include: { recipe_ingredients: { include: { ingredient: true } } } } } },
-      },
-    });
-    const meals = new Map();
-    for (const plan of plans) {
-      const offset = Math.round((day - plan.start_date) / 86400000) + 1;
-      for (const detail of plan.details) {
-        const planned = detail.day_of_week === offset && (detail.recipe || detail.custom_food_name);
-        if (planned && !meals.has(detail.meal_type)) meals.set(detail.meal_type, detail);
-      }
-    }
-    if (!meals.size) throw new AppError('Ngày này chưa có món trong kế hoạch.', 400);
-
-    for (const [mealType, detail] of meals) {
-      const { diary, nutrients, serving = '1 phần' } = diaryFromPlanDetail(detail);
-      await tx.foodDiary.create({
-        data: {
-          user_id: userId,
-          consumed_date: day,
-          meal_type: mealType,
-          ...diary,
-          nutrients: { create: { serving, ...nutrients } },
-        },
-      });
-    }
-    return { saved: true };
+async function hasMenu(tx, userId, date) {
+  const day = new Date(date);
+  const plans = await tx.mealPlan.findMany({
+    where: { user_id: userId, start_date: { lte: day }, end_date: { gte: day } },
+    select: { start_date: true, details: { select: { day_of_week: true } } },
   });
+  return plans.some(p => p.details.some(d => d.day_of_week === (day - p.start_date) / 86400000 + 1))
+    || Boolean(await tx.foodDiary.findFirst({ where: { user_id: userId, consumed_date: day }, select: { diary_id: true } }));
 }
 
-/** Writes a saved AI meal plan (AiGeneration MEAL_PLAN) into the weekly plan containing `date`. */
+// A nullable unique key leaves manual extras unrestricted, including two servings of the same dish.
+async function snapshotDue(tx, userId, today) {
+  const due = await tx.$queryRaw`
+    SELECT DISTINCT ON (p.start_date + d.day_of_week - 1, d.meal_type)
+      d.plan_detail_id, p.start_date + d.day_of_week - 1 AS day
+    FROM meal_plans p JOIN meal_plan_details d USING (plan_id)
+    WHERE p.user_id = ${userId} AND p.start_date + d.day_of_week - 1 <= ${today}::date
+      AND (d.recipe_id IS NOT NULL OR d.custom_food_name IS NOT NULL)
+      AND NOT EXISTS (SELECT 1 FROM food_diaries f WHERE f.plan_key =
+        concat(p.user_id, ':', to_char(p.start_date + d.day_of_week - 1, 'YYYY-MM-DD'), ':', d.meal_type))
+    ORDER BY p.start_date + d.day_of_week - 1, d.meal_type, d.plan_detail_id DESC`;
+  if (!due.length) return 0;
+  const details = await tx.mealPlanDetail.findMany({
+    where: { plan_detail_id: { in: due.map(d => d.plan_detail_id) } },
+    include: { recipe: { include: { recipe_ingredients: { include: { ingredient: true } } } } },
+  });
+  const byId = new Map(details.map(d => [d.plan_detail_id, d]));
+  for (const { day, plan_detail_id } of due) {
+    const detail = byId.get(plan_detail_id);
+    const { diary, nutrients, serving = '1 phần' } = diaryFromPlanDetail(detail);
+    const slot = { user_id: userId, consumed_date: day, meal_type: detail.meal_type };
+    const plan_key = [userId, dateKey(day), detail.meal_type].join(':');
+    // Reuse matching entries from the old manual "record plan" flow without changing their nutrition.
+    const old = await tx.foodDiary.findFirst({
+      where: { ...slot, plan_key: null, ...(diary.recipe_id
+        ? { recipe_id: diary.recipe_id } : { custom_food_name: diary.custom_food_name }) },
+      orderBy: { diary_id: 'asc' },
+    });
+    if (old) {
+      await tx.foodDiary.update({ where: { diary_id: old.diary_id }, data: {
+        plan_key, custom_food_name: old.custom_food_name || diary.custom_food_name,
+      } });
+    } else {
+      await tx.foodDiary.create({ data: {
+        ...slot, ...diary, plan_key, nutrients: { create: { serving, ...nutrients } },
+      } });
+    }
+  }
+  return due.length;
+}
+
+export function syncDiary(userId) {
+  return prisma.$transaction(async tx => {
+    await lockMenu(tx, userId);
+    return snapshotDue(tx, userId, todayVN());
+  }, { timeout: 60000 });
+}
+
+export async function recordPlanToDiary(userId, { date }) {
+  requireToday(date);
+  await syncDiary(userId);
+  return { saved: true };
+}
+
+export async function syncDueMembers() {
+  const members = await prisma.$queryRaw`
+    SELECT DISTINCT p.user_id FROM meal_plans p JOIN meal_plan_details d USING (plan_id)
+    WHERE p.start_date + d.day_of_week - 1 <= ${todayVN()}::date
+      AND (d.recipe_id IS NOT NULL OR d.custom_food_name IS NOT NULL)
+      AND NOT EXISTS (SELECT 1 FROM food_diaries f WHERE f.plan_key =
+        concat(p.user_id, ':', to_char(p.start_date + d.day_of_week - 1, 'YYYY-MM-DD'), ':', d.meal_type))`;
+  for (const { user_id } of members) {
+    try { await syncDiary(user_id); }
+    catch (error) { console.error('Journal sync failed', user_id, error.message); }
+  }
+}
+
 export async function applyAiMealPlan(userId, { generationId, date }) {
   const generation = await prisma.aiGeneration.findFirst({
     where: { id: generationId, userId, type: 'MEAL_PLAN', status: 'COMPLETED' },
@@ -552,6 +630,9 @@ export async function applyAiMealPlan(userId, { generationId, date }) {
     throw new AppError('Không tìm thấy thực đơn AI để áp dụng.', 404);
   }
   return prisma.$transaction(async (tx) => {
+    await lockMenu(tx, userId);
+    const today = todayVN();
+    const includeToday = !(await hasMenu(tx, userId, today));
     const plan = await findOrCreateWeekPlan(tx, userId, date, {
       title: String(payload.title || 'Thực đơn AI').slice(0, 255),
       target_calories: payload.profileSummary?.targetDailyCalories ?? null,
@@ -559,6 +640,8 @@ export async function applyAiMealPlan(userId, { generationId, date }) {
     const rows = payload.weeklyPlan.flatMap((day, index) => {
       const dayNumber = Number(day?.dayNumber);
       const dayOfWeek = Number.isInteger(dayNumber) && dayNumber >= 1 && dayNumber <= 7 ? dayNumber : (index % 7) + 1;
+      const key = dateKey(new Date(plan.start_date.getTime() + (dayOfWeek - 1) * 86400000));
+      if (key < today || (key === today && !includeToday)) return [];
       return Object.entries(AI_MEAL_FIELDS)
         .filter(([field]) => typeof day?.[field]?.name === 'string' && day[field].name.trim())
         .map(([field, mealType]) => ({
@@ -573,11 +656,13 @@ export async function applyAiMealPlan(userId, { generationId, date }) {
           fat: day[field].fatG ?? 0,
         }));
     });
-    if (!rows.length) throw new AppError('Thực đơn AI không có bữa ăn hợp lệ để áp dụng.', 400);
-    await tx.mealPlanDetail.deleteMany({ where: { plan_id: plan.plan_id } });
+    if (!rows.length) throw new AppError('Tuần này không còn bữa có thể cập nhật. Hãy chọn tuần sau.', 409);
+    const dates = new Set(rows.map(row => dateKey(new Date(plan.start_date.getTime() + (row.day_of_week - 1) * 86400000))));
+    await clearSlots(tx, userId, [...dates]);
     await tx.mealPlanDetail.createMany({ data: rows });
+    await snapshotDue(tx, userId, today);
     return { planId: plan.plan_id, weekStart: dateKey(plan.start_date), appliedMeals: rows.length };
-  });
+  }, { timeout: 60000 });
 }
 
 /** A member proposes a new vegan restaurant / ingredient shop (REQ-USR-05). */

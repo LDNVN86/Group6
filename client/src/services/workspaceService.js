@@ -38,12 +38,6 @@ export const workspaceService = {
     return res?.data ?? res;
   },
 
-  // Ghi nhận kế hoạch tuần vào nhật ký thực tế
-  recordPlan: async (data) => {
-    const res = await apiClient.post('/workspace/plan/record', data);
-    return res?.data ?? res;
-  },
-
   // Áp dụng thực đơn tuần do AI tạo vào kế hoạch tuần của nhật ký
   applyAiMealPlan: async (data) => {
     const res = await apiClient.post('/workspace/plan/apply-ai', data);

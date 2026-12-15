@@ -1,7 +1,10 @@
 import { useRef, useState } from 'react';
 import { Alert, Button, Spinner } from 'react-bootstrap';
 
-const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+import { authService } from '../../../services/authService.js';
+import { getSession, setSession } from '../../../utils/session.js';
+import { emitSyncEvent } from '../../../utils/syncEvents.js';
+import { MAX_IMAGE_BYTES } from '../../../utils/postAttachments.js';
 const AVATAR_SIZE = 320;
 
 function storageKey(userId) {
@@ -25,7 +28,7 @@ function loadImage(file) {
 
 async function compressAvatar(file) {
   if (!file.type.startsWith('image/')) throw new Error('Vui lòng chọn tệp ảnh.');
-  if (file.size > MAX_IMAGE_BYTES) throw new Error('Ảnh cần nhỏ hơn 8 MB.');
+  if (file.size > MAX_IMAGE_BYTES) throw new Error('Ảnh tối đa 10 GB.');
   const image = await loadImage(file);
   const canvas = document.createElement('canvas');
   canvas.width = AVATAR_SIZE;
@@ -37,22 +40,25 @@ async function compressAvatar(file) {
   return canvas.toDataURL('image/jpeg', 0.82);
 }
 
-export default function ProfileAvatar({ userId, name }) {
+export default function ProfileAvatar({ userId, name, initialAvatar }) {
   const input = useRef(null);
-  const [avatar, setAvatar] = useState(() => readAvatar(userId));
+  const [avatar, setAvatar] = useState(() => initialAvatar || readAvatar(userId));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  async function selectAvatar(event) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
+  async function saveAvatar(file) {
     setBusy(true);
     setError('');
     try {
-      const image = await compressAvatar(file);
-      localStorage.setItem(storageKey(userId), image);
+      const image = file ? await compressAvatar(file) : null;
+      if (getSession()?.user?.user_id !== userId) return;
+      await authService.updateMe({ avatar: image });
+      const session = getSession();
+      if (session?.user?.user_id !== userId) return;
+      try { localStorage.removeItem(storageKey(userId)); } catch { /* Legacy storage unavailable. */ }
+      setSession({ ...session, user: { ...session.user, avatar: image } });
       setAvatar(image);
+      emitSyncEvent('USER_CHANGED', { userId });
     } catch (failure) {
       setError(failure.message || 'Không thể cập nhật ảnh đại diện.');
     } finally {
@@ -60,11 +66,11 @@ export default function ProfileAvatar({ userId, name }) {
     }
   }
 
-  function removeAvatar() {
-    try { localStorage.removeItem(storageKey(userId)); } catch { /* Keep the in-memory preview in sync. */ }
-    setAvatar('');
-    setError('');
+  function selectAvatar(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (file) saveAvatar(file);
   }
 
-  return <div className="cx-profile-avatar-wrap"><div className="cx-profile-avatar" aria-label={`Ảnh đại diện của ${name || 'bạn'}`}>{avatar ? <img src={avatar} alt="Ảnh đại diện" /> : <span aria-hidden="true">{name?.trim()?.slice(0, 1)?.toLocaleUpperCase('vi') || <i className="bi bi-person-fill" />}</span>}</div><div className="cx-profile-avatar-actions"><strong>Ảnh đại diện</strong><span>Ảnh được cắt vuông và lưu trên thiết bị này.</span><div><Button type="button" size="sm" variant="outline-success" disabled={busy} onClick={() => input.current?.click()}>{busy ? <><Spinner size="sm" animation="border" className="me-1" />Đang cập nhật…</> : 'Thay ảnh'}</Button>{avatar && <Button type="button" size="sm" variant="link" className="text-secondary" disabled={busy} onClick={removeAvatar}>Xóa ảnh</Button>}</div><input ref={input} className="visually-hidden" type="file" accept="image/*" onChange={selectAvatar} aria-label="Chọn ảnh đại diện" />{error && <Alert variant="danger" className="small py-1 px-2 mt-2 mb-0">{error}</Alert>}</div></div>;
+  return <div className="cx-profile-avatar-wrap"><div className="cx-profile-avatar" aria-label={`Ảnh đại diện của ${name || 'bạn'}`}>{avatar ? <img src={avatar} alt="Ảnh đại diện" /> : <span aria-hidden="true">{name?.trim()?.slice(0, 1)?.toLocaleUpperCase('vi') || <i className="bi bi-person-fill" />}</span>}</div><div className="cx-profile-avatar-actions"><strong>Ảnh đại diện</strong><span>Ảnh tối đa 10 GB, được cắt vuông và lưu vào tài khoản.</span><div><Button type="button" size="sm" variant="outline-success" disabled={busy} onClick={() => input.current?.click()}>{busy ? <><Spinner size="sm" animation="border" className="me-1" />Đang cập nhật…</> : 'Thay ảnh'}</Button>{avatar && <Button type="button" size="sm" variant="link" className="text-secondary" disabled={busy} onClick={() => saveAvatar(null)}>Xóa ảnh</Button>}</div><input ref={input} className="visually-hidden" type="file" accept="image/*" onChange={selectAvatar} aria-label="Chọn ảnh đại diện" />{error && <Alert variant="danger" className="small py-1 px-2 mt-2 mb-0">{error}</Alert>}</div></div>;
 }

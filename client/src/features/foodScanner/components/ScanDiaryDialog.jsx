@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { todayKey } from '../../../utils/journal.js';
 import { workspaceService } from '../../../services/workspaceService.js';
 
 const NUTRIENTS = { calories: ['Năng lượng (kcal)', 10000], protein: ['Chất đạm (g)', 1000],
@@ -17,17 +18,12 @@ const schema = z.object({
   ...Object.fromEntries(Object.entries(NUTRIENTS).map(([key, [, max]]) => [key, z.number({ error: 'Vui lòng nhập số hợp lệ.' }).min(0).max(max)])),
 });
 
-function localDate() {
-  const today = new Date();
-  return new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-}
-
 export default function ScanDiaryDialog({ result, userId, onClose, onSaved }) {
   const [error, setError] = useState('');
   const active = useRef(true);
   const saving = useRef(false);
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({ resolver: zodResolver(schema), defaultValues: {
-    name: result.dishName, date: localDate(), serving: '', group: '',
+    name: result.dishName, date: todayKey(), serving: '', group: '',
     ...Object.fromEntries(Object.keys(NUTRIENTS).map((key) => [key, result.nutritionEstimate?.[key] ?? ''])),
   } });
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
@@ -57,7 +53,7 @@ export default function ScanDiaryDialog({ result, userId, onClose, onSaved }) {
             <Form.Control {...register('serving')} isInvalid={Boolean(errors.serving)} /><Form.Control.Feedback type="invalid">{errors.serving?.message}</Form.Control.Feedback>
           </Form.Group>
           <Row className="g-3 mb-3">
-            <Col sm={6}><Form.Group controlId="diary-date"><Form.Label>Ngày ăn</Form.Label><Form.Control type="date" {...register('date')} isInvalid={Boolean(errors.date)} />
+            <Col sm={6}><Form.Group controlId="diary-date"><Form.Label>Ngày ăn</Form.Label><Form.Control readOnly type="date" {...register('date')} isInvalid={Boolean(errors.date)} />
               <Form.Control.Feedback type="invalid">{errors.date?.message}</Form.Control.Feedback></Form.Group></Col>
             <Col sm={6}><Form.Group controlId="diary-group"><Form.Label>Bữa ăn</Form.Label><Form.Select {...register('group')} isInvalid={Boolean(errors.group)}>
               <option value="">Chọn bữa ăn</option><option value="BREAKFAST">Bữa sáng</option><option value="LUNCH">Bữa trưa</option><option value="DINNER">Bữa tối</option><option value="SNACK">Bữa phụ</option>

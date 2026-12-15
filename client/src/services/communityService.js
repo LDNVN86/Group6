@@ -37,7 +37,7 @@ export async function getMyPosts(signal) {
   return response.data;
 }
 
-/** Tải ảnh / video lên máy chủ (MP4, WebM ≤ 50 MB; ảnh ≤ 10 MB) — REQ-NFR-04. */
+/** Tải ảnh / video lên máy chủ (MP4, WebM ≤ 10 GB; ảnh ≤ 10 GB) — REQ-NFR-04. */
 export async function uploadPostMedia(files, onUploadProgress) {
   const formData = new FormData();
   files.forEach((file) => formData.append('files', file));
@@ -46,7 +46,7 @@ export async function uploadPostMedia(files, onUploadProgress) {
     // Để trình duyệt tự đặt Content-Type kèm boundary của multipart.
     headers: { 'Content-Type': undefined },
     onUploadProgress,
-    timeout: UPLOAD_TIMEOUT_MS,
+    timeout: 0,
   });
 
   return response?.data?.files || response?.files || [];
