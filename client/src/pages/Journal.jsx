@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Spinner } from 'react-bootstrap';
 import ContentDialog from '../components/common/ContentDialog.jsx';
 import { aiMealsOf, mealGroups, todayKey, weekDates, totals } from '../utils/journal.js';
-import AiSuggestedMeal from '../features/journal/components/AiSuggestedMeal.jsx';
 import WearableSyncPanel from '../features/journal/components/WearableSyncPanel.jsx';
 import { emitSyncEvent, subscribeSyncEvent } from '../utils/syncEvents.js';
 import { useDatabase } from '../hooks/useDatabase.js';
@@ -19,6 +18,43 @@ const displayDate = (date, options = { day: '2-digit', month: '2-digit' }) =>
     new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Bangkok', ...options }).format(
         new Date(`${date}T12:00:00Z`)
     );
+
+function journalMealsForDay(day, data, mealSamples) {
+    const actualMeals = data.days?.[day] || [];
+    const plannedMeals = mealGroups.flatMap((group) => {
+        const recipeId = data.plans?.[day]?.[group.id];
+        const recipe = recipeId
+            ? mealSamples.find((meal) => String(meal.id) === String(recipeId))
+            : null;
+        const meal = recipe || data.customPlans?.[day]?.[group.id];
+        if (!meal) return [];
+
+        const alreadyRecorded = actualMeals.some((entry) => {
+            if (String(entry.group).toLowerCase() !== group.id) return false;
+            if (meal.recipe_id != null && entry.recipe_id != null) {
+                return String(entry.recipe_id) === String(meal.recipe_id);
+            }
+            return String(entry.name || '').trim().toLocaleLowerCase() === String(meal.name || '').trim().toLocaleLowerCase();
+        });
+        if (alreadyRecorded) return [];
+
+        return [{
+            id: `planned-${day}-${group.id}`,
+            recipe_id: meal.recipe_id,
+            name: meal.name,
+            serving: meal.serving || '1 phần',
+            group: group.id,
+            calories: Number(meal.calories) || 0,
+            protein: Number(meal.protein) || 0,
+            carbs: Number(meal.carbs) || 0,
+            fat: Number(meal.fat) || 0,
+            fiber: Number(meal.fiber) || 0,
+            planned: true,
+        }];
+    });
+
+    return [...actualMeals, ...plannedMeals];
+}
 
 export default function Journal() {
     const { data: catalog, user, refreshUser } = useDatabase();
@@ -170,8 +206,7 @@ export default function Journal() {
         );
     }
 
-    const entries = data.days[date] || [];
-    const suggestions = data.customPlans?.[date] || {};
+    const entries = journalMealsForDay(date, data, mealSamples);
     const sum = totals(entries);
     const profile = data.profile || { height: 0, weight: 0, calorieGoal: 0, goal: 'Chưa thiết lập' };
     const hasMeasurements = hasBodyMeasurements(profile);
@@ -179,11 +214,10 @@ export default function Journal() {
     const remaining = profile.calorieGoal - sum.calories;
     const percent = profile.calorieGoal ? Math.round((sum.calories / profile.calorieGoal) * 100) : 0;
     const week = weekDates(date);
-    const history = week.map((day) => ({
-        date: day,
-        calories: totals(data.days[day] || []).calories,
-        recorded: Boolean(data.days[day]?.length),
-    }));
+    const history = week.map((day) => {
+        const meals = journalMealsForDay(day, data, mealSamples);
+        return { date: day, calories: totals(meals).calories, recorded: Boolean(meals.length) };
+    });
     const recorded = history.filter((day) => day.recorded);
     const average = recorded.length
         ? Math.round(recorded.reduce((total, day) => total + day.calories, 0) / recorded.length)
@@ -476,7 +510,7 @@ export default function Journal() {
                                 </div>
                                 <div className="cx-journal-meal-grid">
                                     {mealGroups.map((group) => {
-                                        const meals = entries.filter((entry) => entry.group === group.id);
+                                        const meals = entries.filter((entry) => String(entry.group).toLowerCase() === group.id);
                                         return (
                                             <article key={group.id} className={`cx-journal-meal-card tone-${group.tone}`}>
                                                 <header>
@@ -499,19 +533,18 @@ export default function Journal() {
                                                                 </small>
                                                             </div>
                                                             <span>{number(meal.calories)} kcal</span>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => removeMeal(meal.id)}
-                                                                aria-label={`Xóa ${meal.name}`}
-                                                            >
-                                                                <i className="bi bi-trash-fill" aria-hidden="true" />
-                                                            </button>
+                                                            {!meal.planned && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => removeMeal(meal.id)}
+                                                                    aria-label={`Xóa ${meal.name}`}
+                                                                >
+                                                                    <i className="bi bi-trash-fill" aria-hidden="true" />
+                                                                </button>
+                                                            )}
                                                         </div>
                                                     ))}
                                                     {!meals.length && <p>Chưa có món ăn nào được ghi nhận cho bữa này.</p>}
-                                                    {!meals.length && suggestions[group.id] && (
-                                                        <AiSuggestedMeal meal={suggestions[group.id]} onAccept={(meal) => acceptSuggestion(group.id, meal)} />
-                                                    )}
                                                 </div>
                                                 <button
                                                     type="button"
