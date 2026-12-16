@@ -5,13 +5,13 @@ import { resolveScannerAllergies } from '../../../utils/foodScanner.js';
 import { friendlyAiError } from '../../../utils/aiHelpers.js';
 import { getSession } from '../../../utils/session.js';
 
-const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+import { MAX_IMAGE_BYTES } from '../../../utils/postAttachments.js';
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 function photoError(file, allergies) {
   if (allergies.incomplete) return 'Không thể xác định đầy đủ dị ứng đã lưu. Vui lòng tải lại hồ sơ trước khi quét ảnh.';
   if (!IMAGE_TYPES.includes(file.type)) return 'Chọn ảnh JPG, PNG hoặc WebP.';
-  if (file.size > MAX_IMAGE_BYTES) return 'Ảnh cần có dung lượng tối đa 10 MB.';
+  if (file.size > MAX_IMAGE_BYTES) return 'Ảnh cần có dung lượng tối đa 10 GB.';
   return '';
 }
 

@@ -35,7 +35,7 @@ export default function FoodScannerInputs({ scanner, dietOptions, diet }) {
           onDragOver={(event) => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)}
           onDrop={(event) => { event.preventDefault(); setDragging(false); if (!scanner.loading) scanner.selectFile(event.dataTransfer.files[0]); }}>
           <p className="fw-semibold mb-1">Tải ảnh chụp sản phẩm hoặc món ăn</p>
-          <p className="text-muted small">Hỗ trợ JPG, PNG, WebP • Tối đa 10 MB</p>
+          <p className="text-muted small">Hỗ trợ JPG, PNG, WebP • Tối đa 10 GB</p>
           <Form.Label htmlFor="scan-photo" className="visually-hidden">Ảnh món ăn hoặc bao bì</Form.Label>
           <Form.Control ref={input} id="scan-photo" type="file" className="visually-hidden" accept="image/jpeg,image/png,image/webp"
             onChange={(event) => { scanner.selectFile(event.target.files[0]); event.target.value = ''; }} />

@@ -9,7 +9,26 @@ const FOOD_SCAN_TIMEOUT_MS = 190_000;
  * @param {File} file
  * @returns {Promise<{ base64: string, mimeType: string }>}
  */
-export function fileToBase64(file) {
+// Only the reduced image is converted to base64 or sent to the AI provider.
+export async function preparePhoto(file) {
+  if (file.size <= 8 * 1024 ** 2) return file;
+  const image = await createImageBitmap(file);
+  try {
+    const canvas = document.createElement('canvas');
+    const scale = Math.min(1, 2048 / Math.max(image.width, image.height));
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+    if (!blob) throw new Error('Không thể thu nhỏ ảnh.');
+    return new File([blob], 'photo.jpg', { type: blob.type });
+  } finally {
+    image.close();
+  }
+}
+
+export async function fileToBase64(input) {
+  const file = await preparePhoto(input);
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {

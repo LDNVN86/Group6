@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { analyzeFoodImage, fileToBase64 } from '../../../services/foodScannerService.js';
 import { matchIngredients } from '../utils/matchIngredients.js';
 
-const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+import { MAX_IMAGE_BYTES } from '../../../utils/postAttachments.js';
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const IDLE = Object.freeze({ photo: null, status: 'idle', names: [], matches: [], error: '' });
 
@@ -19,7 +19,7 @@ export function useIngredientPhotoScan({ ingredients, dietId }) {
     if (!file) return [];
     request.current?.abort();
     if (!IMAGE_TYPES.includes(file.type) || file.size > MAX_IMAGE_BYTES) {
-      setState({ ...IDLE, error: 'Chọn ảnh JPG, PNG hoặc WebP dưới 10 MB.' });
+      setState({ ...IDLE, error: 'Chọn ảnh JPG, PNG hoặc WebP dưới 10 GB.' });
       return [];
     }
     const controller = new AbortController();

@@ -24,7 +24,7 @@ const DIETS = [
 ];
 const GENDERS = [['', 'Chưa chọn'], ['male', 'Nam'], ['female', 'Nữ'], ['other', 'Khác']];
 const ALLERGY_HINTS = ['Đậu phộng', 'Đậu nành', 'Gluten', 'Sữa', 'Trứng', 'Nấm', 'Mè', 'Hạt cây'];
-export default function MealPlanDialog({ catalog, user, dietTypeId, initialPlan, onClose, onDone, onAsk }) {
+export default function MealPlanDialog({ targetDate, catalog, user, dietTypeId, initialPlan, onClose, onDone, onAsk }) {
   const defaults = useMemo(() => mealPlanDefaults({ user, ingredients: catalog?.ingredients, dietTypeId }), [user, catalog, dietTypeId]);
   const [overrides, setOverrides] = useState({});
   const values = { ...defaults, ...overrides };
@@ -127,7 +127,7 @@ export default function MealPlanDialog({ catalog, user, dietTypeId, initialPlan,
           </div>
         </div>
       )}
-      {phase === 'result' && plan && <PlanResult plan={plan} onRedo={() => setPhase('form')} onOpenJournal={onClose} onAsk={(value) => { onAsk?.(value); onClose(); }} />}
+      {phase === 'result' && plan && <PlanResult targetDate={targetDate} plan={plan} onRedo={() => setPhase('form')} onOpenJournal={onClose} onAsk={onAsk && ((value) => { onAsk?.(value); onClose(); })} />}
     </ContentDialog>
   );
 }

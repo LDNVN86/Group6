@@ -2,8 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Spinner } from 'react-bootstrap';
 import ContentDialog from '../components/common/ContentDialog.jsx';
-import { aiMealsOf, mealGroups, todayKey, weekDates, totals } from '../utils/journal.js';
-import AiSuggestedMeal from '../features/journal/components/AiSuggestedMeal.jsx';
+import WeeklyCalendar from '../features/journal/components/WeeklyCalendar.jsx';
+import { mealGroups, todayKey, weekDates, totals } from '../utils/journal.js';
 import WearableSyncPanel from '../features/journal/components/WearableSyncPanel.jsx';
 import { emitSyncEvent, subscribeSyncEvent } from '../utils/syncEvents.js';
 import { useDatabase } from '../hooks/useDatabase.js';
@@ -16,21 +16,13 @@ import { calculateTotalCalories, calculateTotalCarbs, calculateTotalFat, calcula
 
 const number = (value) => value.toLocaleString('en-US', { maximumFractionDigits: 1 });
 const displayDate = (date, options = { day: '2-digit', month: '2-digit' }) =>
-    new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Bangkok', ...options }).format(
+    new Intl.DateTimeFormat('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', ...options }).format(
         new Date(`${date}T12:00:00Z`)
     );
 
 export default function Journal() {
     const { data: catalog, user, refreshUser } = useDatabase();
-    const mealSamples = catalog.recipes.map((r) => ({
-        id: String(r.recipe_id),
-        recipe_id: r.recipe_id,
-        name: r.recipe_name,
-        serving: '1 phần',
-        calories: r.total_calories || 0,
-        ...r.nutrition,
-    }));
-    const today = todayKey();
+    const [today, setToday] = useState(() => todayKey());
     const [data, setData] = useState(null);
     const [date, setDate] = useState(today);
     const [tab, setTab] = useState('day');
@@ -43,6 +35,22 @@ export default function Journal() {
     const profileSaveLock = useRef(false);
     const saveStatus = 'Nhật ký cá nhân';
     const [notice, setNotice] = useState('');
+
+    useEffect(() => {
+        function rollover() {
+            const next = todayKey();
+            if (next === today) return;
+            setToday(next);
+            setDate(current => current === today ? next : current);
+            setAdding(null);
+        }
+        const timer = setTimeout(rollover, 86400000 - (Date.now() + 7 * 3600000) % 86400000 + 100);
+        window.addEventListener('focus', rollover);
+        return () => {
+            clearTimeout(timer);
+            window.removeEventListener('focus', rollover);
+        };
+    }, [today]);
 
     useEffect(() => {
         let active = true;
@@ -65,7 +73,7 @@ export default function Journal() {
             active = false;
             unsubscribe();
         };
-    }, [user]);
+    }, [user, today]);
 
     async function refresh() {
         const result = await workspaceService.getJournal();
@@ -74,16 +82,20 @@ export default function Journal() {
         }
     }
 
-    async function changePlan(day, group, recipe) {
+    async function changePlan(day, group, recipe, initialMeals) {
+        if (day < today) return false;
         try {
             await workspaceService.setMealPlan({
                 date: day,
+                initialMeals,
                 group: group.toUpperCase(),
                 recipe_id: recipe ? Number(recipe) : null,
             });
             await refresh();
+            return true;
         } catch (e) {
             setNotice(e.message);
+            return false;
         }
     }
 
@@ -170,8 +182,24 @@ export default function Journal() {
         );
     }
 
-    const entries = data.days[date] || [];
-    const suggestions = data.customPlans?.[date] || {};
+    const classifyMeals = (day, meals = []) => meals.map((meal) => {
+        const group = String(meal.group || '').toLowerCase();
+        const recipeId = data.plans?.[day]?.[group];
+        const recipe = recipeId == null
+            ? null
+            : catalog.recipes.find((item) => String(item.recipe_id) === String(recipeId));
+        const menuMeal = recipe
+            ? { recipe_id: recipe.recipe_id, name: recipe.recipe_name }
+            : data.customPlans?.[day]?.[group];
+        const sameMenuMeal = menuMeal && (
+            menuMeal.recipe_id != null && meal.recipe_id != null
+                ? String(menuMeal.recipe_id) === String(meal.recipe_id)
+                : String(menuMeal.name || '').trim().toLocaleLowerCase('vi-VN')
+                    === String(meal.name || '').trim().toLocaleLowerCase('vi-VN')
+        );
+        return { ...meal, planned: Boolean(meal.planned || sameMenuMeal) };
+    });
+    const entries = date > today ? [] : classifyMeals(date, data.days[date] || []);
     const sum = totals(entries);
     const profile = data.profile || { height: 0, weight: 0, calorieGoal: 0, goal: 'Chưa thiết lập' };
     const hasMeasurements = hasBodyMeasurements(profile);
@@ -179,11 +207,12 @@ export default function Journal() {
     const remaining = profile.calorieGoal - sum.calories;
     const percent = profile.calorieGoal ? Math.round((sum.calories / profile.calorieGoal) * 100) : 0;
     const week = weekDates(date);
-    const history = week.map((day) => ({
-        date: day,
-        calories: totals(data.days[day] || []).calories,
-        recorded: Boolean(data.days[day]?.length),
-    }));
+    const history = week.map((day) => {
+        const meals = day > today ? [] : classifyMeals(day, data.days[day] || []);
+        const menuCalories = totals(meals.filter((meal) => meal.planned)).calories;
+        const addedCalories = totals(meals.filter((meal) => !meal.planned)).calories;
+        return { date: day, menuCalories, addedCalories, calories: menuCalories + addedCalories, recorded: Boolean(meals.length) };
+    });
     const recorded = history.filter((day) => day.recorded);
     const average = recorded.length
         ? Math.round(recorded.reduce((total, day) => total + day.calories, 0) / recorded.length)
@@ -278,39 +307,6 @@ export default function Journal() {
         }
     }
 
-    async function recordPlan(day) {
-        if (data.days[day]?.length) return;
-        const planned = mealGroups.flatMap((group) => {
-            const meal = mealSamples.find((item) => item.id === data.plans[day]?.[group.id]);
-            return meal
-                ? [
-                    {
-                        date: day,
-                        name: meal.name,
-                        recipe_id: meal.recipe_id,
-                        serving: meal.serving,
-                        calories: meal.calories,
-                        protein: meal.protein,
-                        carbs: meal.carbs,
-                        fat: meal.fat,
-                        fiber: meal.fiber,
-                        group: group.id.toUpperCase(),
-                    },
-                ]
-                : [];
-        });
-        if (!planned.length && !aiMealsOf(data.customPlans, day).length) return;
-        try {
-            await workspaceService.recordPlan({ date: day });
-            await refresh();
-            setDate(day);
-            setTab('day');
-            setNotice('Đã lưu các bữa ăn từ kế hoạch vào nhật ký.');
-        } catch (e) {
-            setNotice(e.message);
-        }
-    }
-
     return (
         <main className="cx-journal-page flex-grow-1">
             <div className="cx-journal-shell">
@@ -322,7 +318,7 @@ export default function Journal() {
                             aria-selected={tab === 'day'}
                             aria-controls="journal-content"
                             className={tab === 'day' ? 'is-active' : ''}
-                            onClick={() => setTab('day')}
+                            onClick={() => { if (date > today) setDate(today); setTab('day'); }}
                         >
                             <i className="bi bi-calendar-day-fill" aria-hidden="true" /> Nhật Ký Trong Ngày
                         </button>
@@ -351,14 +347,16 @@ export default function Journal() {
                                 type="date"
                                 value={date}
                                 onChange={(event) => {
-                                    if (event.target.value) setDate(event.target.value);
+                                    const selected = event.target.value;
+                                    if (selected) setDate(selected);
+                                    if (selected > today) setTab('week');
                                 }}
                             />
                         </label>
                     </div>
                 </div>
                 <p className="cx-journal-demo-note">
-                    Theo dõi bữa ăn và lượng dinh dưỡng hằng ngày từ công thức hoặc số liệu bạn nhập.
+                    Thực đơn tự ghi vào nhật ký lúc 0 giờ Việt Nam. Bạn có thể thêm món phát sinh trong hôm nay.
                 </p>
                 {notice && (
                     <p className="cx-journal-notice" role="status">
@@ -455,28 +453,27 @@ export default function Journal() {
                                     </article>
                                 ))}
                             </section>
-                            <WearableSyncPanel key={[user.user_id, date].join("-")}
+                            {date === today && <WearableSyncPanel key={[user.user_id, date].join("-")}
                                 userId={user.user_id}
                                 date={date}
                                 actualIntake={sum.calories}
                                 targetCalories={profile.calorieGoal}
                                 onAcceptAdjustment={acceptSuggestion}
-                            />
+                            />}
                             <section className="cx-journal-meals" aria-labelledby="journal-meals-title">
                                 <div className="cx-journal-section-heading">
                                     <div>
                                         <h2 id="journal-meals-title">
-                                            <i className="bi bi-fork-knife" aria-hidden="true" /> Bữa Ăn Trong Ngày
+                                            <i className="bi bi-fork-knife" aria-hidden="true" />
+                                            {date === today ? 'Bữa ăn hôm nay' : 'Bữa ăn ngày'} ·{' '}
+                                            {displayDate(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
                                         </h2>
                                         <p>Ghi chép và phân bổ lượng calo theo từng bữa ăn.</p>
                                     </div>
-                                    <button type="button" onClick={() => setAdding('breakfast')}>
-                                        <i className="bi bi-plus-circle-fill" aria-hidden="true" /> Ghi Thêm Bữa Ăn
-                                    </button>
                                 </div>
                                 <div className="cx-journal-meal-grid">
                                     {mealGroups.map((group) => {
-                                        const meals = entries.filter((entry) => entry.group === group.id);
+                                        const meals = entries.filter((entry) => String(entry.group).toLowerCase() === group.id);
                                         return (
                                             <article key={group.id} className={`cx-journal-meal-card tone-${group.tone}`}>
                                                 <header>
@@ -499,27 +496,26 @@ export default function Journal() {
                                                                 </small>
                                                             </div>
                                                             <span>{number(meal.calories)} kcal</span>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => removeMeal(meal.id)}
-                                                                aria-label={`Xóa ${meal.name}`}
-                                                            >
-                                                                <i className="bi bi-trash-fill" aria-hidden="true" />
-                                                            </button>
+                                                            {date === today && !meal.planned && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => removeMeal(meal.id)}
+                                                                    aria-label={`Xóa ${meal.name}`}
+                                                                >
+                                                                    <i className="bi bi-trash-fill" aria-hidden="true" />
+                                                                </button>
+                                                            )}
                                                         </div>
                                                     ))}
                                                     {!meals.length && <p>Chưa có món ăn nào được ghi nhận cho bữa này.</p>}
-                                                    {!meals.length && suggestions[group.id] && (
-                                                        <AiSuggestedMeal meal={suggestions[group.id]} onAccept={(meal) => acceptSuggestion(group.id, meal)} />
-                                                    )}
                                                 </div>
-                                                <button
+                                                {date === today && <button
                                                     type="button"
                                                     className="cx-journal-add-meal"
                                                     onClick={() => setAdding(group.id)}
                                                 >
                                                     ＋ Thêm món vào {group.name}
-                                                </button>
+                                                </button>}
                                             </article>
                                         );
                                     })}
@@ -544,17 +540,34 @@ export default function Journal() {
                                             type="button"
                                             key={day.date}
                                             className={day.date === date ? 'is-selected' : ''}
-                                            onClick={() => setDate(day.date)}
-                                            aria-label={`${displayDate(day.date)}: ${day.calories} kcal, ${day.recorded ? 'đã ghi' : 'chưa ghi'
+                                            onClick={() => { setDate(day.date); if (day.date > today) setTab('week'); }}
+                                            aria-label={`${displayDate(day.date)}: ${day.date > today ? 'chưa đến ngày' : `${day.calories} kcal, ${day.recorded ? 'đã ghi' : 'chưa ghi'}`
                                                 }`}
                                         >
                                             <div>
-                                                <strong>{day.recorded ? number(day.calories) : '—'}</strong>
-                                                <span
+                                                <strong title={`Tổng: ${number(day.calories)} kcal`}>
+                                                    {day.menuCalories > 0 ? number(day.menuCalories) : '—'}
+                                                </strong>
+                                                {day.recorded && day.addedCalories > 0 && (
+                                                    <em className="cx-journal-added-kcal" title={`${number(day.addedCalories)} kcal từ món ngoài menu`}>
+                                                        +{number(day.addedCalories)} kcal
+                                                    </em>
+                                                )}
+                                                <div
+                                                    className="cx-journal-chart-stack"
                                                     style={{
                                                         height: `${day.recorded ? Math.max((day.calories / chartMax) * 130, 8) : 8}px`,
                                                     }}
-                                                />
+                                                >
+                                                    <span
+                                                        className="is-menu"
+                                                        style={{ height: `${day.recorded ? (day.menuCalories / (day.calories || 1)) * 100 : 0}%` }}
+                                                    />
+                                                    <span
+                                                        className="is-added"
+                                                        style={{ height: `${day.recorded ? (day.addedCalories / (day.calories || 1)) * 100 : 0}%` }}
+                                                    />
+                                                </div>
                                             </div>
                                             <small>
                                                 {day.date === today ? 'Hôm nay' : ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'][index]}
@@ -565,67 +578,16 @@ export default function Journal() {
                                 <p className="cx-journal-chart-note">
                                     Chọn một cột để xem chi tiết bữa ăn và lượng calo của ngày đó.
                                 </p>
+                                <div className="cx-journal-chart-legend" aria-label="Chú giải biểu đồ">
+                                    <span><i className="is-menu" /> Món trong menu</span>
+                                    <span><i className="is-added" /> Món thêm ngoài menu</span>
+                                </div>
                             </section>
                         </>
                     ) : (
-                        <section className="cx-journal-planner">
-                            <div className="cx-journal-section-heading">
-                                <div>
-                                    <h1>Kế Hoạch Bữa Ăn Theo Tuần</h1>
-                                    <p>
-                                        Tuần {displayDate(week[0])} – {displayDate(week[6])}. Chọn món để lên kế hoạch bữa ăn và
-                                        ghi vào nhật ký.
-                                    </p>
-                                </div>
-                            </div>
-                            <div className="cx-journal-plan-grid">
-                                {week.map((day) => {
-                                    const plan = data.plans[day] || {};
-                                    const aiPlan = data.customPlans?.[day] || {};
-                                    const planMeals = [
-                                        ...Object.values(plan).map((id) => mealSamples.find((meal) => meal.id === id)).filter(Boolean),
-                                        ...aiMealsOf(data.customPlans, day),
-                                    ];
-                                    return (
-                                        <article key={day}>
-                                            <header>
-                                                <h2>{displayDate(day, { weekday: 'long' })}</h2>
-                                                <span>{displayDate(day)}</span>
-                                            </header>
-                                            {mealGroups.map((group) => (
-                                                <label key={group.id}>
-                                                    {group.name}
-                                                    <select
-                                                        aria-label={`${group.name} ngày ${day}`}
-                                                        value={plan[group.id] || ''}
-                                                        onChange={(event) => changePlan(day, group.id, event.target.value)}
-                                                    >
-                                                        <option value="">
-                                                            {aiPlan[group.id] ? `AI gợi ý: ${aiPlan[group.id].name}` : 'Chưa chọn món'}
-                                                        </option>
-                                                        {mealSamples.map((meal) => (
-                                                            <option key={meal.id} value={meal.id}>
-                                                                {meal.name}
-                                                            </option>
-                                                        ))}
-                                                    </select>
-                                                </label>
-                                            ))}
-                                            <p>
-                                                Dự kiến: <strong>{number(totals(planMeals).calories)} kcal</strong>
-                                            </p>
-                                            <button
-                                                type="button"
-                                                disabled={!planMeals.length || Boolean(data.days[day]?.length)}
-                                                onClick={() => recordPlan(day)}
-                                            >
-                                                {data.days[day]?.length ? 'Ngày này đã có nhật ký' : 'Ghi vào nhật ký'}
-                                            </button>
-                                        </article>
-                                    );
-                                })}
-                            </div>
-                        </section>
+                        <WeeklyCalendar key={today} week={week} today={today} date={date} setDate={setDate}
+                            data={data} user={user} catalog={catalog} goal={profile.calorieGoal}
+                            onChange={changePlan} onView={day => { setDate(day); setTab('day'); }} />
                     )}
                 </div>
             </div>

@@ -9,16 +9,16 @@ import { AppError } from './error.middleware.js';
 
 /**
  * Media upload validation (REQ-NFR-04).
- * - Videos: MP4 / WebM only, up to 50 MB.
- * - Images: JPEG / PNG / WebP / GIF, up to 10 MB.
+ * - Videos: MP4 / WebM only, up to 10 GB.
+ * - Images: JPEG / PNG / WebP / GIF, up to 10 GB.
  * The declared MIME type, the file extension and the real file signature
  * (magic bytes) must all agree, so a renamed executable is rejected.
  */
-const MB = 1024 * 1024;
+const MAX_BYTES = 10 * 1024 ** 3;
 
 export const MEDIA_RULES = {
   video: {
-    maxBytes: 50 * MB,
+    maxBytes: MAX_BYTES,
     folder: 'videos',
     types: {
       'video/mp4': ['.mp4', '.m4v'],
@@ -26,7 +26,7 @@ export const MEDIA_RULES = {
     },
   },
   image: {
-    maxBytes: 10 * MB,
+    maxBytes: MAX_BYTES,
     folder: 'images',
     types: {
       'image/jpeg': ['.jpg', '.jpeg'],
@@ -103,7 +103,7 @@ const storage = multer.diskStorage({
 const upload = multer({
   storage,
   limits: {
-    fileSize: MEDIA_RULES.video.maxBytes,
+    fileSize: MAX_BYTES + 1, // Busboy signals the limit at equality.
     files: MAX_FILES_PER_UPLOAD,
   },
   fileFilter(_req, file, callback) {
@@ -123,7 +123,7 @@ const upload = multer({
 function translateMulterError(error) {
   if (!(error instanceof multer.MulterError)) return error;
   if (error.code === 'LIMIT_FILE_SIZE') {
-    return new AppError('Tệp quá lớn. Video tối đa 50 MB, ảnh tối đa 10 MB.', 413, { code: 'FILE_TOO_LARGE' });
+    return new AppError('Tệp quá lớn. Video tối đa 10 GB, ảnh tối đa 10 GB.', 413, { code: 'FILE_TOO_LARGE' });
   }
   if (error.code === 'LIMIT_FILE_COUNT' || error.code === 'LIMIT_UNEXPECTED_FILE') {
     return new AppError(`Mỗi lần chỉ được tải lên tối đa ${MAX_FILES_PER_UPLOAD} tệp trong trường "files".`, 400, {
@@ -149,7 +149,7 @@ export function uploadPostMedia(req, res, next) {
         const kind = mediaKindOf(file.mimetype);
         if (file.size > MEDIA_RULES[kind].maxBytes) {
           throw new AppError(
-            `Tệp "${file.originalname}" quá lớn. Video tối đa 50 MB, ảnh tối đa 10 MB.`,
+            `Tệp "${file.originalname}" quá lớn. Video tối đa 10 GB, ảnh tối đa 10 GB.`,
             413,
             { code: 'FILE_TOO_LARGE' },
           );

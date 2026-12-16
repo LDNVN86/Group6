@@ -87,6 +87,8 @@ export function createApp() {
       credentials: true,
     }),
   );
+  app.use(['/api/auth/me', '/api/v1/auth/me'], express.json({ limit: '512kb' }));
+  app.use(['/api/ai', '/api/v1/ai'], express.json({ limit: '15mb' }));
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
 

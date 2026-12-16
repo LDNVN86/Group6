@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { Card, Form, Button, Row, Col, Spinner, Alert } from 'react-bootstrap';
 
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-const MAX_SIZE = 10 * 1024 * 1024; // 10 MB
+import { MAX_IMAGE_BYTES as MAX_SIZE } from '../../utils/postAttachments.js';
 
 export default function PhotoUploadZone({ onAnalyze, isLoading, diets = [] }) {
   const [selectedFile, setSelectedFile] = useState(null);
@@ -21,7 +21,7 @@ export default function PhotoUploadZone({ onAnalyze, isLoading, diets = [] }) {
       return;
     }
     if (file.size > MAX_SIZE) {
-      setErrorMsg('Kích thước ảnh vượt quá 10 MB. Vui lòng chọn ảnh nhỏ hơn.');
+      setErrorMsg('Kích thước ảnh vượt quá 10 GB. Vui lòng chọn ảnh nhỏ hơn.');
       return;
     }
 
@@ -129,7 +129,7 @@ export default function PhotoUploadZone({ onAnalyze, isLoading, diets = [] }) {
               <div className="py-3">
                 <i className="bi bi-camera-fill fs-1 text-success mb-2 d-block" aria-hidden="true" />
                 <h6 className="fw-bold mb-1">Chụp hoặc Kéo thả ảnh tủ lạnh / nguyên liệu vào đây</h6>
-                <p className="text-muted small mb-3">Hỗ trợ JPG, PNG, WebP • Tối đa 10 MB</p>
+                <p className="text-muted small mb-3">Hỗ trợ JPG, PNG, WebP • Tối đa 10 GB</p>
                 <Button variant="outline-success" size="sm" type="button">
                   <i className="bi bi-upload me-1" aria-hidden="true" /> Chọn ảnh từ thiết bị
                 </Button>

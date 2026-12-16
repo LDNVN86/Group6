@@ -150,7 +150,7 @@ export default function PostComposer({ post, user, categories = [], onClose, onS
                     disabled={composer.busy || composer.attachments.length >= MAX_POST_ATTACHMENTS}
                   />
                   <Form.Text id="community-media-help">
-                    Tối đa 6 tệp. Ảnh JPG, PNG, WebP ≤ 10 MB; video MP4, WebM ≤ 50 MB.
+                    Tối đa 6 tệp. Ảnh JPG, PNG, WebP ≤ 10 GB; video MP4, WebM ≤ 10 GB.
                   </Form.Text>
                 </Form.Group>
 

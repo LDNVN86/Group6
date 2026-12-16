@@ -3,6 +3,7 @@ import { Alert, Badge, Button, Form, InputGroup } from 'react-bootstrap';
 import PhotoUploadZone from '../../../components/recognition/PhotoUploadZone.jsx';
 import RecognizedItemsList from '../../../components/recognition/RecognizedItemsList.jsx';
 import MatchingRecipesList from '../../../components/recognition/MatchingRecipesList.jsx';
+import { preparePhoto } from '../../../services/foodScannerService.js';
 import apiClient from '../../../services/apiClient.js';
 import { buildRecognizedItems, matchRecipesToItems } from '../utils/fridgeMatcher.js';
 
@@ -35,6 +36,7 @@ export default function FridgeRecognitionPanel({ diets = [], ingredients = [], r
     setItems([]);
     setHasAnalyzed(false);
     try {
+      formData.set('image', await preparePhoto(formData.get('image')));
       const result = await apiClient.post('/ai/fridge', formData, { timeout: 95000, headers: { 'Content-Type': 'multipart/form-data' } });
       setItems(buildRecognizedItems({ entries: result.data.items, catalogIngredients: ingredients }));
       setHasAnalyzed(true);

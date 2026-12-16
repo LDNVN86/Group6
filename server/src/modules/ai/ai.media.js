@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import multer from 'multer';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { env } from '../../config/env.js';
@@ -59,7 +59,11 @@ router.post('/video-summary', requireAuth, async (req, res) => {
   } else {
     const local = /^\/api\/(?:v1\/)?uploads\/videos\/([\w-]+\.(mp4|webm))$/i.exec(source.pathname);
     if (!local) throw new AppError('Hỗ trợ video YouTube công khai hoặc video đã tải lên ứng dụng.', 422);
-    const bytes = await readFile(path.join(UPLOAD_ROOT,'videos',local[1]));
+    const file = path.join(UPLOAD_ROOT, 'videos', local[1]);
+    if ((await stat(file)).size > 50 * 1024 * 1024) {
+      throw new AppError('Chỉ hỗ trợ tóm tắt AI cho video cục bộ tối đa 50 MB.', 413);
+    }
+    const bytes = await readFile(file);
     part = { inlineData: { mimeType: 'video/' + local[2].toLowerCase(), data: bytes.toString('base64') } };
   }
   const recipe = await analyze(part,'Nghe lời nói trong video nấu ăn. Chép lại lời hướng dẫn, trích nguyên liệu và tóm tắt các bước bằng tiếng Việt. Trả JSON {title,transcript,ingredients:[],steps:[]}. Không có lời hướng dẫn thì trả transcript rỗng. Không tự đặt công thức.',recipeSchema);

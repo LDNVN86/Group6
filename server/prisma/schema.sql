@@ -23,6 +23,7 @@ CREATE TYPE "ContentModerationJobStatus" AS ENUM ('PENDING', 'PROCESSING', 'COMP
 CREATE TABLE "users" (
     "user_id" SERIAL NOT NULL,
     "email" VARCHAR(255) NOT NULL,
+    "avatar" TEXT,
     "password_hash" VARCHAR(255) NOT NULL,
     "token_version" INTEGER NOT NULL DEFAULT 0,
     "full_name" VARCHAR(255) NOT NULL,
@@ -354,6 +355,7 @@ CREATE TABLE "meal_plan_details" (
 -- CreateTable
 CREATE TABLE "food_diaries" (
     "diary_id" SERIAL NOT NULL,
+    "plan_key" VARCHAR(80),
     "user_id" INTEGER NOT NULL,
     "consumed_date" DATE DEFAULT CURRENT_DATE,
     "meal_type" VARCHAR(30) NOT NULL,
@@ -690,6 +692,7 @@ CREATE INDEX "idx_meal_plans_user_start_date" ON "meal_plans"("user_id", "start_
 CREATE INDEX "idx_meal_plan_details_plan" ON "meal_plan_details"("plan_id");
 
 -- CreateIndex
+CREATE UNIQUE INDEX "food_diaries_plan_key_key" ON "food_diaries"("plan_key");
 CREATE INDEX "idx_food_diaries_user_date" ON "food_diaries"("user_id", "consumed_date");
 
 -- CreateIndex

@@ -30,6 +30,7 @@ function formatUser(user) {
         user_id: user.user_id,
         email: user.email,
         full_name: user.full_name,
+        avatar: user.avatar ?? null,
         role: user.role,
         roleName: user.role === ROLES.ADMIN ? 'ADMIN' : 'MEMBER',
         status: user.status,
@@ -74,6 +75,7 @@ export async function register(input) {
             user_id: true,
             email: true,
             full_name: true,
+            avatar: true,
             role: true,
             status: true,
             tokenVersion: true,
@@ -97,6 +99,7 @@ export async function login(input) {
             email: true,
             password_hash: true,
             full_name: true,
+            avatar: true,
             role: true,
             status: true,
             tokenVersion: true,
@@ -136,6 +139,7 @@ export async function refresh(input) {
             user_id: true,
             email: true,
             full_name: true,
+            avatar: true,
             role: true,
             status: true,
             tokenVersion: true,
@@ -171,6 +175,7 @@ export async function getMe(userId) {
             user_id: true,
             email: true,
             full_name: true,
+            avatar: true,
             role: true,
             status: true,
             created_at: true,
@@ -216,6 +221,14 @@ function optionalText(value, maxLength) {
  * Empty form fields arrive as null and clear the stored value instead of becoming 0.
  */
 export async function updateMe(userId, input = {}) {
+    if (input.avatar !== undefined) {
+        const avatar = input.avatar;
+        if (avatar !== null && (typeof avatar !== 'string' || avatar.length > 400000 ||
+            !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(avatar))) {
+            throw new AppError('Ảnh đại diện JPEG không hợp lệ.', 400);
+        }
+        await prisma.user.update({ where: { user_id: userId }, data: { avatar } });
+    }
     const hp = input.health_profile ?? input.healthProfile ?? input;
     const fullName = input.full_name ?? input.fullName;
     const rawDietTypeId = hp.diet_type_id !== undefined ? hp.diet_type_id : hp.dietTypeId;
