@@ -8,7 +8,29 @@ export const commentIdParamSchema = z.object({
   id: z.coerce.number().int().positive(),
 });
 
+export const reportIdParamSchema = z.object({
+  id: z.coerce.number().int().positive(),
+});
+
 export const listCommentsQuerySchema = z.object({
+  sort: z.enum(['newest', 'oldest']).default('newest'),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
+export const listMyCommentsQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
+export const listMyVotesQuerySchema = z.object({
+  vote_type: z.enum(['UPVOTE', 'DOWNVOTE']).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
+export const listMyReportsQuerySchema = z.object({
+  status: z.enum(['PENDING', 'RESOLVED', 'DISMISSED', 'REJECTED']).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });

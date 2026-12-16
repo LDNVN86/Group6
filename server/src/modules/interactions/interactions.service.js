@@ -75,6 +75,50 @@ export async function listPostComments(postId, query) {
           },
         },
       },
+      orderBy: { created_at: query.sort === 'oldest' ? 'asc' : 'desc' },
+      skip,
+      take: query.limit,
+    }),
+    prisma.comment.count({ where }),
+  ]);
+
+  return {
+    items,
+    pagination: {
+      page: query.page,
+      limit: query.limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / query.limit)),
+    },
+  };
+}
+
+/**
+ * Lists all active, non-deleted comments created by the signed-in user.
+ */
+export async function listMyComments(userId, query) {
+  const where = {
+    user_id: userId,
+    status: 'ACTIVE',
+    deleted_at: null,
+  };
+
+  const skip = (query.page - 1) * query.limit;
+
+  const [items, total] = await Promise.all([
+    prisma.comment.findMany({
+      where,
+      include: {
+        post: {
+          select: {
+            post_id: true,
+            post_type: true,
+            status: true,
+            blog: { select: { title: true } },
+            video: { select: { title: true } },
+          },
+        },
+      },
       orderBy: { created_at: 'desc' },
       skip,
       take: query.limit,
@@ -189,10 +233,83 @@ export async function getPostVotes(postId) {
 }
 
 /**
+ * Returns the authenticated user's current vote state on a published post alongside totals.
+ */
+export async function getMyPostVote(postId, userId) {
+  await ensurePublishedPost(postId);
+
+  const [existing, summary] = await Promise.all([
+    prisma.postVote.findUnique({
+      where: {
+        user_id_post_id: {
+          user_id: userId,
+          post_id: postId,
+        },
+      },
+      select: { vote_type: true },
+    }),
+    getVoteSummary(postId),
+  ]);
+
+  return {
+    post_id: postId,
+    vote_type: existing?.vote_type ?? null,
+    summary,
+  };
+}
+
+/**
+ * Lists published posts voted on by the authenticated user.
+ */
+export async function listMyVotes(userId, query) {
+  const where = {
+    user_id: userId,
+    ...(query.vote_type ? { vote_type: query.vote_type } : {}),
+    post: {
+      status: 'PUBLISHED',
+      deleted_at: null,
+    },
+  };
+
+  const skip = (query.page - 1) * query.limit;
+
+  const [items, total] = await Promise.all([
+    prisma.postVote.findMany({
+      where,
+      include: {
+        post: {
+          select: {
+            post_id: true,
+            post_type: true,
+            created_at: true,
+            blog: { select: { title: true } },
+            video: { select: { title: true, thumbnail_url: true } },
+          },
+        },
+      },
+      orderBy: { post_id: 'desc' },
+      skip,
+      take: query.limit,
+    }),
+    prisma.postVote.count({ where }),
+  ]);
+
+  return {
+    items,
+    pagination: {
+      page: query.page,
+      limit: query.limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / query.limit)),
+    },
+  };
+}
+
+/**
  * Toggles or switches UPVOTE / DOWNVOTE on a post (1 vote per user via composite key).
  */
 export async function togglePostVote(postId, userId, voteType) {
-  await ensurePublishedPost(postId);
+  const post = await ensurePublishedPost(postId);
 
   const key = {
     user_id: userId,
@@ -212,6 +329,14 @@ export async function togglePostVote(postId, userId, voteType) {
       },
     });
     action = 'CREATED';
+    if (voteType === 'UPVOTE' && post.author_id !== userId) {
+      await prisma.notification.create({
+        data: {
+          user_id: post.author_id,
+          content: 'Có lượt thích mới cho bài viết của bạn',
+        },
+      });
+    }
   } else if (existing.vote_type === voteType) {
     await prisma.postVote.delete({
       where: { user_id_post_id: key },
@@ -233,7 +358,7 @@ export async function togglePostVote(postId, userId, voteType) {
 }
 
 /**
- * Creates a violation report for either a published post or an active comment.
+ * Creates a violation report for either a published post or an active comment (blocks duplicate pending reports).
  */
 export async function createReport(reporterId, data) {
   if (data.post_id) {
@@ -255,6 +380,19 @@ export async function createReport(reporterId, data) {
     }
   }
 
+  const duplicatePending = await prisma.report.findFirst({
+    where: {
+      reporter_id: reporterId,
+      status: 'PENDING',
+      ...(data.post_id ? { post_id: data.post_id } : { comment_id: data.comment_id }),
+    },
+    select: { report_id: true },
+  });
+
+  if (duplicatePending) {
+    throw new AppError('You already have a pending report for this item', 409);
+  }
+
   return prisma.report.create({
     data: {
       reporter_id: reporterId,
@@ -264,4 +402,71 @@ export async function createReport(reporterId, data) {
       status: 'PENDING',
     },
   });
+}
+
+/**
+ * Lists reports submitted by the signed-in user.
+ */
+export async function listMyReports(reporterId, query) {
+  const where = {
+    reporter_id: reporterId,
+    ...(query.status ? { status: query.status } : {}),
+  };
+
+  const skip = (query.page - 1) * query.limit;
+
+  const [items, total] = await Promise.all([
+    prisma.report.findMany({
+      where,
+      orderBy: { created_at: 'desc' },
+      skip,
+      take: query.limit,
+    }),
+    prisma.report.count({ where }),
+  ]);
+
+  return {
+    items,
+    pagination: {
+      page: query.page,
+      limit: query.limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / query.limit)),
+    },
+  };
+}
+
+/**
+ * Allows the reporter (or Admin) to withdraw a pending report.
+ */
+export async function cancelMyReport(reportId, reporterId, userRole) {
+  const report = await prisma.report.findUnique({
+    where: { report_id: reportId },
+    select: {
+      report_id: true,
+      reporter_id: true,
+      status: true,
+    },
+  });
+
+  if (!report) {
+    throw new AppError('Report not found', 404);
+  }
+
+  if (report.reporter_id !== reporterId && userRole !== ROLES.ADMIN) {
+    throw new AppError('Forbidden: you can only withdraw your own reports', 403);
+  }
+
+  if (report.status !== 'PENDING') {
+    throw new AppError('Only pending reports can be withdrawn', 400);
+  }
+
+  await prisma.report.delete({
+    where: { report_id: reportId },
+  });
+
+  return {
+    report_id: reportId,
+    cancelled: true,
+  };
 }

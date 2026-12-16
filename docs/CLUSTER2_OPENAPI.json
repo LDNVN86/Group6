@@ -1,0 +1,526 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "ChayXanh Group6 — Cluster 2 Backend API",
+    "version": "1.2.0",
+    "description": "OpenAPI specification for Cluster 2 modules: posts (blogs, cooking videos, attachments, trending/related), interactions (comments, votes, reports), and restaurants (discovery, Haversine nearby, food-to-shop suggestions, reviews)."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:5000/api/v1",
+      "description": "Local Express v5 server (/api/v1)"
+    }
+  ],
+  "tags": [
+    { "name": "Posts", "description": "REQ-GST-01, REQ-USR-02, REQ-USR-03" },
+    { "name": "Interactions", "description": "REQ-USR-01, REQ-USR-02" },
+    { "name": "Restaurants", "description": "REQ-USR-05, REQ-USR-06" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "ApiSuccess": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": true },
+          "message": { "type": "string" },
+          "data": {}
+        }
+      },
+      "ApiError": {
+        "type": "object",
+        "properties": {
+          "success": { "type": "boolean", "example": false },
+          "message": { "type": "string" },
+          "details": {}
+        }
+      },
+      "AttachmentInput": {
+        "type": "object",
+        "required": ["file_url"],
+        "properties": {
+          "file_url": { "type": "string", "format": "uri", "maxLength": 500 },
+          "file_type": { "type": "string", "enum": ["IMAGE", "VIDEO", "DOCUMENT"], "default": "IMAGE" },
+          "file_name": { "type": "string", "maxLength": 255 }
+        }
+      },
+      "CreateBlogRequest": {
+        "type": "object",
+        "required": ["post_type", "title", "content"],
+        "properties": {
+          "post_type": { "type": "string", "enum": ["BLOG"] },
+          "title": { "type": "string", "minLength": 1, "maxLength": 255 },
+          "content": { "type": "string", "minLength": 1 },
+          "attached_video_id": { "type": "integer", "nullable": true },
+          "categoryIds": { "type": "array", "items": { "type": "integer" } },
+          "attachments": { "type": "array", "items": { "$ref": "#/components/schemas/AttachmentInput" } }
+        }
+      },
+      "CreateVideoRequest": {
+        "type": "object",
+        "required": ["post_type", "title", "video_url"],
+        "properties": {
+          "post_type": { "type": "string", "enum": ["VIDEO"] },
+          "title": { "type": "string", "minLength": 1, "maxLength": 255 },
+          "video_url": { "type": "string", "format": "uri", "maxLength": 500 },
+          "thumbnail_url": { "type": "string", "format": "uri", "nullable": true },
+          "duration": { "type": "integer", "minimum": 0 },
+          "transcript": { "type": "string" },
+          "categoryIds": { "type": "array", "items": { "type": "integer" } },
+          "attachments": { "type": "array", "items": { "$ref": "#/components/schemas/AttachmentInput" } }
+        }
+      },
+      "UpdatePostRequest": {
+        "type": "object",
+        "properties": {
+          "title": { "type": "string", "minLength": 1, "maxLength": 255 },
+          "content": { "type": "string", "minLength": 1 },
+          "attached_video_id": { "type": "integer", "nullable": true },
+          "video_url": { "type": "string", "format": "uri" },
+          "thumbnail_url": { "type": "string", "format": "uri", "nullable": true },
+          "duration": { "type": "integer", "minimum": 0 },
+          "transcript": { "type": "string", "nullable": true },
+          "categoryIds": { "type": "array", "items": { "type": "integer" } },
+          "attachments": { "type": "array", "items": { "$ref": "#/components/schemas/AttachmentInput" } }
+        }
+      },
+      "CommentBody": {
+        "type": "object",
+        "required": ["content"],
+        "properties": {
+          "content": { "type": "string", "minLength": 1, "maxLength": 2000 }
+        }
+      },
+      "VoteBody": {
+        "type": "object",
+        "required": ["vote_type"],
+        "properties": {
+          "vote_type": { "type": "string", "enum": ["UPVOTE", "DOWNVOTE"] }
+        }
+      },
+      "CreateReportBody": {
+        "type": "object",
+        "required": ["reason"],
+        "properties": {
+          "post_id": { "type": "integer" },
+          "comment_id": { "type": "integer" },
+          "reason": { "type": "string", "minLength": 5, "maxLength": 1000 }
+        }
+      },
+      "CreateReviewBody": {
+        "type": "object",
+        "required": ["stars", "content"],
+        "properties": {
+          "stars": { "type": "integer", "minimum": 1, "maximum": 5 },
+          "content": { "type": "string", "minLength": 1, "maxLength": 1000 }
+        }
+      },
+      "UpdateReviewBody": {
+        "type": "object",
+        "properties": {
+          "stars": { "type": "integer", "minimum": 1, "maximum": 5 },
+          "content": { "type": "string", "minLength": 1, "maxLength": 1000 }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/posts": {
+      "get": {
+        "tags": ["Posts"],
+        "summary": "List published posts with filters and sorting",
+        "parameters": [
+          { "name": "type", "in": "query", "schema": { "type": "string", "enum": ["BLOG", "VIDEO"] } },
+          { "name": "categoryId", "in": "query", "schema": { "type": "integer" } },
+          { "name": "authorId", "in": "query", "schema": { "type": "integer" } },
+          { "name": "search", "in": "query", "schema": { "type": "string" } },
+          { "name": "sort", "in": "query", "schema": { "type": "string", "enum": ["latest", "popular"], "default": "latest" } },
+          { "name": "minDuration", "in": "query", "schema": { "type": "integer", "minimum": 0 } },
+          { "name": "maxDuration", "in": "query", "schema": { "type": "integer", "minimum": 0 } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 10 } }
+        ],
+        "responses": { "200": { "description": "Paginated posts list" } }
+      },
+      "post": {
+        "tags": ["Posts"],
+        "summary": "Create a BLOG or VIDEO post",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  { "$ref": "#/components/schemas/CreateBlogRequest" },
+                  { "$ref": "#/components/schemas/CreateVideoRequest" }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "Post created" },
+          "400": { "description": "Validation error" },
+          "401": { "description": "Unauthorized" }
+        }
+      }
+    },
+    "/posts/trending": {
+      "get": {
+        "tags": ["Posts"],
+        "summary": "Get trending posts ranked by engagement score",
+        "parameters": [
+          { "name": "type", "in": "query", "schema": { "type": "string", "enum": ["BLOG", "VIDEO"] } },
+          { "name": "days", "in": "query", "schema": { "type": "integer", "default": 30 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 10 } }
+        ],
+        "responses": { "200": { "description": "Trending posts" } }
+      }
+    },
+    "/posts/me": {
+      "get": {
+        "tags": ["Posts"],
+        "summary": "List current user posts",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "type", "in": "query", "schema": { "type": "string", "enum": ["BLOG", "VIDEO"] } },
+          { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["PUBLISHED", "PENDING", "HIDDEN", "REJECTED"] } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 10 } }
+        ],
+        "responses": { "200": { "description": "User posts" }, "401": { "description": "Unauthorized" } }
+      }
+    },
+    "/posts/me/stats": {
+      "get": {
+        "tags": ["Posts"],
+        "summary": "Get post statistics for the signed-in user",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "Author statistics" }, "401": { "description": "Unauthorized" } }
+      }
+    },
+    "/posts/{id}": {
+      "get": {
+        "tags": ["Posts"],
+        "summary": "Get a single published post",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": { "200": { "description": "Post detail" }, "404": { "description": "Not found" } }
+      },
+      "put": {
+        "tags": ["Posts"],
+        "summary": "Update own post (or Admin)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UpdatePostRequest" } } }
+        },
+        "responses": { "200": { "description": "Updated" }, "403": { "description": "Forbidden" }, "404": { "description": "Not found" } }
+      },
+      "delete": {
+        "tags": ["Posts"],
+        "summary": "Soft-delete own post (or Admin)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": { "200": { "description": "Deleted" }, "403": { "description": "Forbidden" }, "404": { "description": "Not found" } }
+      }
+    },
+    "/posts/{id}/related": {
+      "get": {
+        "tags": ["Posts"],
+        "summary": "Recommend related published posts",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 6 } }
+        ],
+        "responses": { "200": { "description": "Related posts" }, "404": { "description": "Not found" } }
+      }
+    },
+    "/posts/{id}/attachments": {
+      "post": {
+        "tags": ["Posts"],
+        "summary": "Add attachment to own post",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AttachmentInput" } } }
+        },
+        "responses": { "201": { "description": "Attachment added" }, "403": { "description": "Forbidden" }, "404": { "description": "Not found" } }
+      }
+    },
+    "/posts/{id}/attachments/{attachmentId}": {
+      "delete": {
+        "tags": ["Posts"],
+        "summary": "Delete attachment from own post",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "attachmentId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "description": "Attachment deleted" }, "403": { "description": "Forbidden" }, "404": { "description": "Not found" } }
+      }
+    },
+    "/comments/me": {
+      "get": {
+        "tags": ["Interactions"],
+        "summary": "List active comments created by the signed-in user",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 20 } }
+        ],
+        "responses": { "200": { "description": "User comments" }, "401": { "description": "Unauthorized" } }
+      }
+    },
+    "/posts/{postId}/comments": {
+      "get": {
+        "tags": ["Interactions"],
+        "summary": "List comments on a published post",
+        "parameters": [
+          { "name": "postId", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "sort", "in": "query", "schema": { "type": "string", "enum": ["newest", "oldest"], "default": "newest" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 20 } }
+        ],
+        "responses": { "200": { "description": "Comments list" }, "404": { "description": "Post not found" } }
+      },
+      "post": {
+        "tags": ["Interactions"],
+        "summary": "Create a comment on a post and notify the author",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "postId", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentBody" } } }
+        },
+        "responses": { "201": { "description": "Comment created" }, "404": { "description": "Post not found" } }
+      }
+    },
+    "/comments/{id}": {
+      "put": {
+        "tags": ["Interactions"],
+        "summary": "Update own comment (or Admin)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CommentBody" } } }
+        },
+        "responses": { "200": { "description": "Updated" }, "403": { "description": "Forbidden" }, "404": { "description": "Not found" } }
+      },
+      "delete": {
+        "tags": ["Interactions"],
+        "summary": "Soft-delete own comment (or Admin)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": { "200": { "description": "Deleted" }, "403": { "description": "Forbidden" }, "404": { "description": "Not found" } }
+      }
+    },
+    "/votes/me": {
+      "get": {
+        "tags": ["Interactions"],
+        "summary": "List published posts voted on by the signed-in user",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "vote_type", "in": "query", "schema": { "type": "string", "enum": ["UPVOTE", "DOWNVOTE"] } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 20 } }
+        ],
+        "responses": { "200": { "description": "User vote history" } }
+      }
+    },
+    "/posts/{postId}/votes": {
+      "get": {
+        "tags": ["Interactions"],
+        "summary": "Get vote summary for a post",
+        "parameters": [{ "name": "postId", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": { "200": { "description": "Vote counts" }, "404": { "description": "Post not found" } }
+      }
+    },
+    "/posts/{postId}/vote/me": {
+      "get": {
+        "tags": ["Interactions"],
+        "summary": "Get current user's vote on a post",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "postId", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": { "200": { "description": "User vote state and totals" }, "404": { "description": "Post not found" } }
+      }
+    },
+    "/posts/{postId}/vote": {
+      "post": {
+        "tags": ["Interactions"],
+        "summary": "Toggle or switch UPVOTE/DOWNVOTE on a post",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "postId", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/VoteBody" } } }
+        },
+        "responses": { "200": { "description": "Vote toggled" }, "404": { "description": "Post not found" } }
+      }
+    },
+    "/reports/me": {
+      "get": {
+        "tags": ["Interactions"],
+        "summary": "List reports submitted by the signed-in user",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["PENDING", "RESOLVED", "DISMISSED", "REJECTED"] } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 20 } }
+        ],
+        "responses": { "200": { "description": "User reports" } }
+      }
+    },
+    "/reports": {
+      "post": {
+        "tags": ["Interactions"],
+        "summary": "Submit a violation report for a post or comment",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CreateReportBody" } } }
+        },
+        "responses": {
+          "201": { "description": "Report created" },
+          "400": { "description": "Validation error" },
+          "409": { "description": "Duplicate pending report" }
+        }
+      }
+    },
+    "/reports/{id}": {
+      "delete": {
+        "tags": ["Interactions"],
+        "summary": "Withdraw a pending report",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": { "200": { "description": "Withdrawn" }, "400": { "description": "Report not pending" }, "403": { "description": "Forbidden" }, "404": { "description": "Not found" } }
+      }
+    },
+    "/restaurants": {
+      "get": {
+        "tags": ["Restaurants"],
+        "summary": "List approved vegan restaurants and ingredient shops",
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" } },
+          { "name": "city", "in": "query", "schema": { "type": "string" } },
+          { "name": "dietTypeId", "in": "query", "schema": { "type": "integer" } },
+          { "name": "isIngredientShop", "in": "query", "schema": { "type": "boolean" } },
+          { "name": "separateKitchen", "in": "query", "schema": { "type": "boolean" } },
+          { "name": "minRating", "in": "query", "schema": { "type": "number", "minimum": 0, "maximum": 5 } },
+          { "name": "sort", "in": "query", "schema": { "type": "string", "enum": ["rating_desc", "rating_asc", "newest", "name_asc"], "default": "rating_desc" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 10 } }
+        ],
+        "responses": { "200": { "description": "Paginated restaurants" } }
+      }
+    },
+    "/restaurants/cities": {
+      "get": {
+        "tags": ["Restaurants"],
+        "summary": "Aggregate restaurant and ingredient shop counts by city",
+        "responses": { "200": { "description": "City statistics" } }
+      }
+    },
+    "/restaurants/nearby": {
+      "get": {
+        "tags": ["Restaurants"],
+        "summary": "Find nearby vegan shops using Haversine distance",
+        "parameters": [
+          { "name": "lat", "in": "query", "required": true, "schema": { "type": "number" } },
+          { "name": "lng", "in": "query", "required": true, "schema": { "type": "number" } },
+          { "name": "radius", "in": "query", "schema": { "type": "number", "default": 10 } },
+          { "name": "dietTypeId", "in": "query", "schema": { "type": "integer" } },
+          { "name": "isIngredientShop", "in": "query", "schema": { "type": "boolean" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 20 } }
+        ],
+        "responses": { "200": { "description": "Nearby restaurants sorted by distance_km" } }
+      }
+    },
+    "/restaurants/suggest": {
+      "get": {
+        "tags": ["Restaurants"],
+        "summary": "Suggest vegan restaurants serving a searched dish/food",
+        "parameters": [
+          { "name": "food", "in": "query", "required": true, "schema": { "type": "string" } },
+          { "name": "city", "in": "query", "schema": { "type": "string" } },
+          { "name": "dietTypeId", "in": "query", "schema": { "type": "integer" } },
+          { "name": "isIngredientShop", "in": "query", "schema": { "type": "boolean" } },
+          { "name": "separateKitchen", "in": "query", "schema": { "type": "boolean" } },
+          { "name": "maxPrice", "in": "query", "schema": { "type": "number", "minimum": 0 } },
+          { "name": "lat", "in": "query", "schema": { "type": "number" } },
+          { "name": "lng", "in": "query", "schema": { "type": "number" } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 10 } }
+        ],
+        "responses": { "200": { "description": "Suggested restaurants with matched_dishes and match_score" } }
+      }
+    },
+    "/restaurants/{id}": {
+      "get": {
+        "tags": ["Restaurants"],
+        "summary": "Get restaurant details, best sellers, menu, related suggestions, and latest reviews",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "responses": { "200": { "description": "Restaurant details" }, "404": { "description": "Not found" } }
+      }
+    },
+    "/restaurants/{id}/reviews": {
+      "get": {
+        "tags": ["Restaurants"],
+        "summary": "List paginated restaurant reviews with rating breakdown",
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "stars", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 5 } },
+          { "name": "sort", "in": "query", "schema": { "type": "string", "enum": ["newest", "highest", "lowest"], "default": "newest" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 20 } }
+        ],
+        "responses": { "200": { "description": "Reviews list and star breakdown" }, "404": { "description": "Not found" } }
+      },
+      "post": {
+        "tags": ["Restaurants"],
+        "summary": "Create a restaurant review and recalculate rating",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CreateReviewBody" } } }
+        },
+        "responses": { "201": { "description": "Review created" }, "404": { "description": "Not found" } }
+      }
+    },
+    "/restaurants/{id}/reviews/{reviewId}": {
+      "put": {
+        "tags": ["Restaurants"],
+        "summary": "Update own restaurant review (or Admin) and recalculate rating",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "reviewId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UpdateReviewBody" } } }
+        },
+        "responses": { "200": { "description": "Review updated" }, "403": { "description": "Forbidden" }, "404": { "description": "Not found" } }
+      },
+      "delete": {
+        "tags": ["Restaurants"],
+        "summary": "Delete own restaurant review (or Admin) and recalculate rating",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "schema": { "type": "integer" } },
+          { "name": "reviewId", "in": "path", "required": true, "schema": { "type": "integer" } }
+        ],
+        "responses": { "200": { "description": "Review deleted" }, "403": { "description": "Forbidden" }, "404": { "description": "Not found" } }
+      }
+    }
+  }
+}

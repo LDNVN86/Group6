@@ -72,7 +72,31 @@ function assertPostOwnership(post, userId, userRole) {
 }
 
 /**
- * Lists public published posts (REQ-GST-01) with type, category, search, and pagination.
+ * Scores a candidate post for similarity to a source post using shared categories, author, type, and engagement.
+ */
+export function scoreRelatedPost(candidate, sourceCategoryIds, sourceAuthorId, sourceType) {
+  const categorySet = new Set(sourceCategoryIds);
+  const candidateCategories = candidate.post_categories ?? [];
+  let sharedCategories = 0;
+
+  for (const pc of candidateCategories) {
+    if (categorySet.has(pc.category_id)) {
+      sharedCategories += 1;
+    }
+  }
+
+  const sameAuthorBonus = candidate.author_id === sourceAuthorId ? 2 : 0;
+  const sameTypeBonus = candidate.post_type === sourceType ? 1 : 0;
+  const voteBonus = (candidate._count?.post_votes ?? 0) * 0.2;
+  const commentBonus = (candidate._count?.comments ?? 0) * 0.1;
+
+  return Number(
+    (sharedCategories * 5 + sameAuthorBonus + sameTypeBonus + voteBonus + commentBonus).toFixed(2),
+  );
+}
+
+/**
+ * Lists public published posts (REQ-GST-01) with type, category, author, duration, search, sort, and pagination.
  */
 export async function listPosts(query) {
   const where = {
@@ -84,9 +108,25 @@ export async function listPosts(query) {
     where.post_type = query.type;
   }
 
+  if (query.authorId) {
+    where.author_id = query.authorId;
+  }
+
   if (query.categoryId) {
     where.post_categories = {
       some: { category_id: query.categoryId },
+    };
+  }
+
+  if (query.minDuration !== undefined || query.maxDuration !== undefined) {
+    if (!query.type) {
+      where.post_type = 'VIDEO';
+    }
+    where.video = {
+      duration: {
+        ...(query.minDuration !== undefined ? { gte: query.minDuration } : {}),
+        ...(query.maxDuration !== undefined ? { lte: query.maxDuration } : {}),
+      },
     };
   }
 
@@ -95,8 +135,27 @@ export async function listPosts(query) {
       { blog: { title: { contains: query.search, mode: 'insensitive' } } },
       { blog: { content: { contains: query.search, mode: 'insensitive' } } },
       { video: { title: { contains: query.search, mode: 'insensitive' } } },
+      { video: { transcript: { contains: query.search, mode: 'insensitive' } } },
+      {
+        post_categories: {
+          some: {
+            category: {
+              name: { contains: query.search, mode: 'insensitive' },
+            },
+          },
+        },
+      },
     ];
   }
+
+  const orderBy =
+    query.sort === 'popular'
+      ? [
+          { post_votes: { _count: 'desc' } },
+          { comments: { _count: 'desc' } },
+          { created_at: 'desc' },
+        ]
+      : [{ created_at: 'desc' }];
 
   const skip = (query.page - 1) * query.limit;
 
@@ -104,7 +163,7 @@ export async function listPosts(query) {
     prisma.post.findMany({
       where,
       include: postInclude,
-      orderBy: { created_at: 'desc' },
+      orderBy,
       skip,
       take: query.limit,
     }),
@@ -119,6 +178,135 @@ export async function listPosts(query) {
       total,
       totalPages: Math.max(1, Math.ceil(total / query.limit)),
     },
+  };
+}
+
+/**
+ * Ranks trending published posts within the requested lookback window by engagement score.
+ */
+export async function getTrendingPosts(query) {
+  const since = new Date(Date.now() - query.days * 24 * 60 * 60 * 1000);
+  const baseWhere = {
+    status: 'PUBLISHED',
+    deleted_at: null,
+    ...(query.type ? { post_type: query.type } : {}),
+  };
+
+  let candidates = await prisma.post.findMany({
+    where: {
+      ...baseWhere,
+      created_at: { gte: since },
+    },
+    include: {
+      ...postInclude,
+      post_votes: {
+        select: { vote_type: true },
+      },
+    },
+    orderBy: { created_at: 'desc' },
+    take: 50,
+  });
+
+  if (candidates.length === 0) {
+    candidates = await prisma.post.findMany({
+      where: baseWhere,
+      include: {
+        ...postInclude,
+        post_votes: {
+          select: { vote_type: true },
+        },
+      },
+      orderBy: { created_at: 'desc' },
+      take: 50,
+    });
+  }
+
+  const ranked = candidates
+    .map(({ post_votes: votes = [], ...post }) => {
+      const upvotes = votes.filter((v) => v.vote_type === 'UPVOTE').length;
+      const downvotes = votes.filter((v) => v.vote_type === 'DOWNVOTE').length;
+      const commentsCount = post._count?.comments ?? 0;
+      const engagement_score = upvotes * 2 + commentsCount - downvotes;
+
+      return {
+        ...post,
+        upvotes,
+        downvotes,
+        engagement_score,
+      };
+    })
+    .sort((a, b) => {
+      if (b.engagement_score !== a.engagement_score) {
+        return b.engagement_score - a.engagement_score;
+      }
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    })
+    .slice(0, query.limit);
+
+  return {
+    window_days: query.days,
+    items: ranked,
+  };
+}
+
+/**
+ * Recommends related published posts/videos based on shared categories, author, type, and engagement.
+ */
+export async function getRelatedPosts(postId, query) {
+  const source = await prisma.post.findFirst({
+    where: {
+      post_id: postId,
+      status: 'PUBLISHED',
+      deleted_at: null,
+    },
+    select: {
+      post_id: true,
+      author_id: true,
+      post_type: true,
+      post_categories: {
+        select: { category_id: true },
+      },
+    },
+  });
+
+  if (!source) {
+    throw new AppError('Post not found', 404);
+  }
+
+  const sourceCategoryIds = source.post_categories.map((pc) => pc.category_id);
+
+  const candidates = await prisma.post.findMany({
+    where: {
+      post_id: { not: postId },
+      status: 'PUBLISHED',
+      deleted_at: null,
+    },
+    include: postInclude,
+    orderBy: { created_at: 'desc' },
+    take: 30,
+  });
+
+  const related = candidates
+    .map((candidate) => ({
+      ...candidate,
+      related_score: scoreRelatedPost(
+        candidate,
+        sourceCategoryIds,
+        source.author_id,
+        source.post_type,
+      ),
+    }))
+    .sort((a, b) => {
+      if (b.related_score !== a.related_score) {
+        return b.related_score - a.related_score;
+      }
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    })
+    .slice(0, query.limit);
+
+  return {
+    source_post_id: postId,
+    items: related,
   };
 }
 
@@ -347,4 +535,114 @@ export async function deletePost(postId, userId, userRole) {
       deleted_at: true,
     },
   });
+}
+
+/**
+ * Computes author statistics across non-deleted posts (counts by type/status, comments, votes).
+ */
+export async function getMyPostStats(userId) {
+  const posts = await prisma.post.findMany({
+    where: {
+      author_id: userId,
+      deleted_at: null,
+    },
+    select: {
+      post_id: true,
+      post_type: true,
+      status: true,
+      post_votes: {
+        select: { vote_type: true },
+      },
+      _count: {
+        select: { comments: true },
+      },
+    },
+  });
+
+  const by_type = { BLOG: 0, VIDEO: 0 };
+  const by_status = { PUBLISHED: 0, PENDING: 0, HIDDEN: 0, REJECTED: 0 };
+  let total_comments_received = 0;
+  let total_upvotes_received = 0;
+  let total_downvotes_received = 0;
+
+  for (const post of posts) {
+    if (post.post_type === 'BLOG' || post.post_type === 'VIDEO') {
+      by_type[post.post_type] += 1;
+    }
+    if (Object.prototype.hasOwnProperty.call(by_status, post.status)) {
+      by_status[post.status] += 1;
+    }
+    total_comments_received += post._count?.comments ?? 0;
+    for (const vote of post.post_votes) {
+      if (vote.vote_type === 'UPVOTE') {
+        total_upvotes_received += 1;
+      } else if (vote.vote_type === 'DOWNVOTE') {
+        total_downvotes_received += 1;
+      }
+    }
+  }
+
+  return {
+    total_posts: posts.length,
+    by_type,
+    by_status,
+    total_comments_received,
+    total_upvotes_received,
+    total_downvotes_received,
+  };
+}
+
+/**
+ * Adds a single attachment to an existing post after verifying ownership.
+ */
+export async function addPostAttachment(postId, userId, userRole, data) {
+  const existing = await prisma.post.findUnique({
+    where: { post_id: postId },
+    select: { post_id: true, author_id: true, deleted_at: true },
+  });
+
+  assertPostOwnership(existing, userId, userRole);
+
+  return prisma.postAttachment.create({
+    data: {
+      post_id: postId,
+      file_url: data.file_url,
+      file_type: data.file_type,
+      file_name: data.file_name ?? null,
+    },
+  });
+}
+
+/**
+ * Removes an attachment from a post after verifying ownership.
+ */
+export async function deletePostAttachment(postId, attachmentId, userId, userRole) {
+  const existing = await prisma.post.findUnique({
+    where: { post_id: postId },
+    select: { post_id: true, author_id: true, deleted_at: true },
+  });
+
+  assertPostOwnership(existing, userId, userRole);
+
+  const attachment = await prisma.postAttachment.findFirst({
+    where: {
+      attachment_id: attachmentId,
+      post_id: postId,
+    },
+    select: { attachment_id: true },
+  });
+
+  if (!attachment) {
+    throw new AppError('Attachment not found', 404);
+  }
+
+  await prisma.postAttachment.delete({
+    where: { attachment_id: attachmentId },
+  });
+
+  return {
+    attachment_id: attachmentId,
+    post_id: postId,
+    deleted: true,
+  };
 }
