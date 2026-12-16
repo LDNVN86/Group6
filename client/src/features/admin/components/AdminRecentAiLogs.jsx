@@ -23,7 +23,6 @@ export default function AdminRecentAiLogs({ ai, onNavigateTab }) {
             </div>
             <div>
               <h6 className="fw-bold mb-0 text-dark">Nhật ký tác vụ AI gần nhất</h6>
-              <span className="cx-eyebrow text-muted">Giám sát phản hồi & Tỷ lệ tin cậy</span>
             </div>
           </div>
           <Button

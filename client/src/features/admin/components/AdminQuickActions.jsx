@@ -29,10 +29,7 @@ export default function AdminQuickActions({ onNavigateTab, pendingReports = 0, f
       <div className="d-flex align-items-center justify-content-between mb-2">
         <span className="cx-eyebrow text-muted">
           <i className="bi bi-lightning-charge-fill text-warning me-1" />
-          Phím tắt điều hành nhanh
-        </span>
-        <span className="small text-muted" style={{ fontSize: '0.75rem' }}>
-          Chuyển đổi trực tiếp giữa các module nghiệp vụ
+          Truy cập nhanh
         </span>
       </div>
       <div className="d-flex flex-wrap gap-2">

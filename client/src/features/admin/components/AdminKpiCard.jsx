@@ -53,7 +53,7 @@ export default function AdminKpiCard({
 
       {isClickable && (
         <div className="cx-metric-footer mt-2 pt-2 border-top d-flex justify-content-between align-items-center">
-          <span className="small fw-semibold">Truy cập phân hệ</span>
+          <span className="small fw-semibold">Xem chi tiết</span>
           <i className="bi bi-arrow-right-short fs-5" />
         </div>
       )}

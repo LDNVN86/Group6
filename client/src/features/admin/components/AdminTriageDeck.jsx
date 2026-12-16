@@ -14,13 +14,13 @@ export default function AdminTriageDeck({ pendingReports = 0, flaggedItems = 0, 
             </div>
             <div>
               <div className="d-flex align-items-center gap-2">
-                <span className="cx-triage-title">Hệ thống trong tầm kiểm soát</span>
+                <span className="cx-triage-title">Không có mục chờ duyệt</span>
                 <span className="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-1 small">
-                  Tất cả an toàn
+                  Ổn định
                 </span>
               </div>
               <p className="cx-triage-desc mb-0 mt-1">
-                Không có báo cáo vi phạm mới hoặc nội dung bất thường bị hệ thống AI chặn.
+                Hiện không có báo cáo vi phạm hay nội dung bị gắn cờ mới.
               </p>
             </div>
           </div>
@@ -49,13 +49,13 @@ export default function AdminTriageDeck({ pendingReports = 0, flaggedItems = 0, 
           </div>
           <div>
             <div className="d-flex align-items-center gap-2">
-              <span className="cx-triage-title">Sàn xử lý khẩn cấp</span>
+              <span className="cx-triage-title">Cần xử lý</span>
               <Badge bg="danger" pill className="px-2 py-1">
-                {urgentTotal} mục cần duyệt
+                {urgentTotal} mục chờ duyệt
               </Badge>
             </div>
             <p className="cx-triage-desc mb-0 mt-1">
-              Phát hiện phản hồi từ người dùng hoặc nội dung vi phạm tiêu chuẩn dinh dưỡng thuần chay.
+              Có báo cáo từ người dùng hoặc nội dung bị AI gắn cờ đang chờ duyệt.
             </p>
           </div>
         </div>

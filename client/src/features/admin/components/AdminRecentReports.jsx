@@ -16,7 +16,6 @@ export default function AdminRecentReports({ reports, onNavigateTab }) {
             </div>
             <div>
               <h6 className="fw-bold mb-0 text-dark">Báo cáo vi phạm gần nhất</h6>
-              <span className="cx-eyebrow text-muted">Hàng chờ kiểm duyệt từ cộng đồng</span>
             </div>
             {pendingCount > 0 && (
               <Badge bg="danger" pill className="px-2 py-1 ms-1">
