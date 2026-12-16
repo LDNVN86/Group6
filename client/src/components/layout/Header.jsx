@@ -58,9 +58,11 @@ export default function Header({ dietName = 'Chọn chế độ ăn', onChangeDi
               ))}
             </Nav>
             <div className="account-menu">
-              <Button variant="light" className="diet-label" onClick={onChangeDiet} aria-label={`Đổi chế độ ăn: ${dietName}`}>
-                <i className="bi bi-leaf" aria-hidden="true" /><span>{dietName}</span><i className="bi bi-chevron-down" aria-hidden="true" />
-              </Button>
+              {user && (
+                <Button variant="light" className="diet-label" onClick={onChangeDiet} aria-label={`Đổi chế độ ăn: ${dietName}`}>
+                  <i className="bi bi-leaf" aria-hidden="true" /><span>{dietName}</span><i className="bi bi-chevron-down" aria-hidden="true" />
+                </Button>
+              )}
               <div className="account-buttons">
                 {user ? <>
                   <NotificationBell />

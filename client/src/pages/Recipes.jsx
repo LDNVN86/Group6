@@ -26,7 +26,8 @@ export default function Recipes() {
         ...data.categories.map((c) => ({ ...c, icon: 'leaf' })),
     ];
     const recipeDietLabels = data.diets.map((d) => ({ ...d, icon: 'leaf', tone: 'green' }));
-    const { diet } = useOutletContext();
+    const { diet } = useOutletContext() || {};
+    const activeDietId = diet?.diet_type_id ?? null;
     const [query, setQuery] = useState('');
     const [category, setCategory] = useState(null);
     const [matchDiet, setMatchDiet] = useState(false);
@@ -63,8 +64,8 @@ export default function Recipes() {
         const base = filterRecipes(recipes, {
             query,
             category_id: category,
-            matchDiet,
-            diet_type_id: diet.diet_type_id,
+            matchDiet: matchDiet && Boolean(activeDietId),
+            diet_type_id: activeDietId,
         });
         const withSeason = base.map((recipe) => ({
             recipe,
@@ -74,7 +75,7 @@ export default function Recipes() {
             withSeason.sort((a, b) => b.seasonal.score - a.seasonal.score);
         }
         return withSeason;
-    }, [recipes, query, category, matchDiet, diet.diet_type_id, regionalPref, prioritizeSeasonal]);
+    }, [recipes, query, category, matchDiet, activeDietId, regionalPref, prioritizeSeasonal]);
 
     return (
         <main className="cx-explore-page flex-grow-1" aria-label="Kho công thức chay">
@@ -92,19 +93,21 @@ export default function Recipes() {
                                 Mỗi món ăn chỉ gắn các nhãn phù hợp với nguyên liệu trong công thức.
                             </p>
                         </div>
-                        <div className="cx-auto-filter">
-                            <span>
-                                <i className="bi bi-funnel-fill" aria-hidden="true" /> Khớp chế độ của tôi:
-                            </span>
-                            <button
-                                type="button"
-                                className="btn btn-sm"
-                                aria-pressed={matchDiet}
-                                onClick={() => setMatchDiet(!matchDiet)}
-                            >
-                                {matchDiet ? 'Tắt lọc tự động' : 'Bật lọc tự động'}
-                            </button>
-                        </div>
+                        {activeDietId && (
+                            <div className="cx-auto-filter">
+                                <span>
+                                    <i className="bi bi-funnel-fill" aria-hidden="true" /> Khớp chế độ của tôi:
+                                </span>
+                                <button
+                                    type="button"
+                                    className="btn btn-sm"
+                                    aria-pressed={matchDiet}
+                                    onClick={() => setMatchDiet(!matchDiet)}
+                                >
+                                    {matchDiet ? 'Tắt lọc tự động' : 'Bật lọc tự động'}
+                                </button>
+                            </div>
+                        )}
                     </div>
                     <div className="cx-recipe-controls">
                         <div className="cx-search-field">
@@ -190,14 +193,14 @@ export default function Recipes() {
                                                     .map((label) => (
                                                         <span
                                                             key={label.diet_type_id}
-                                                            className={`cx-diet-tag ${label.tone} ${diet.diet_type_id === label.diet_type_id ? 'is-matched' : ''
+                                                            className={`cx-diet-tag ${label.tone} ${activeDietId === label.diet_type_id ? 'is-matched' : ''
                                                                 }`}
                                                         >
                                                             <i
                                                                 className={`bi bi-${label.icon}`}
                                                                 aria-hidden="true"
                                                             /> {label.name}
-                                                            {diet.diet_type_id === label.diet_type_id && (
+                                                            {activeDietId === label.diet_type_id && (
                                                                 <i
                                                                     className="bi bi-star-fill ms-1"
                                                                     aria-label="Phù hợp với chế độ của bạn"
