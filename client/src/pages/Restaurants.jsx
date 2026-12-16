@@ -1,5 +1,6 @@
 // d:/Projects/FPT/SWP391/client/src/pages/Restaurants.jsx
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { restaurantTypes } from '../constants/restaurantLabels.js';
 import { useDatabase } from '../hooks/useDatabase.js';
 import { workspaceService } from '../services/workspaceService.js';
@@ -19,15 +20,42 @@ const typeName = (type) =>
     ? 'Quán từ ZIOMAP'
     : restaurantTypes.find((item) => item.id === type)?.name || type;
 const directions = restaurantDirections;
+const formatPrice = (value) => (value ? `${Number(value).toLocaleString('vi-VN')}đ` : '');
+
+function getBestSellers(place) {
+  if (Array.isArray(place?.best_sellers) && place.best_sellers.length > 0) {
+    return place.best_sellers;
+  }
+  const menu = Array.isArray(place?.menu) ? place.menu : [];
+  const flagged = menu.filter((item) => item.is_best_seller);
+  return flagged.length > 0 ? flagged : menu.slice(0, 2);
+}
+
+function rankOtherSuggestions(focused, candidates) {
+  if (!focused) return candidates;
+  const focusedCity = focused.city;
+  return [...candidates].sort((a, b) => {
+    const aSameCity = focusedCity && a.city === focusedCity ? 1 : 0;
+    const bSameCity = focusedCity && b.city === focusedCity ? 1 : 0;
+    if (aSameCity !== bSameCity) return bSameCity - aSameCity;
+    return (b.rating ?? 0) - (a.rating ?? 0);
+  });
+}
 
 export default function Restaurants() {
   const { data, user, reload } = useDatabase();
+  const [searchParams, setSearchParams] = useSearchParams();
   const places = (data.restaurants || []).filter(isVegetarianPlace);
   const [query, setQuery] = useState('');
   const [type, setType] = useState('all');
   const [city, setCity] = useState('all');
   const [sort, setSort] = useState('rating');
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState(() => {
+    const paramId = searchParams.get('restaurantId');
+    if (!paramId) return null;
+    const numeric = Number(paramId);
+    return Number.isNaN(numeric) ? paramId : numeric;
+  });
   const [nearbyPlaces, setNearbyPlaces] = useState([]);
   const [userLocation, setUserLocation] = useState(null);
   const [searchContext, setSearchContext] = useState(null);
@@ -36,6 +64,20 @@ export default function Restaurants() {
   const [detail, setDetail] = useState(null);
   const map = useRef(null);
   const list = useRef(null);
+
+  const paramRestaurantId = searchParams.get('restaurantId');
+
+  // Đồng bộ khi người dùng click 1 quán từ Trang chủ (/quan-chay?restaurantId=...)
+  useEffect(() => {
+    if (!paramRestaurantId) return;
+    const matched = places.find(
+      (p) => String(p.id) === String(paramRestaurantId) || String(p.restaurant_id) === String(paramRestaurantId)
+    );
+    if (matched) {
+      setSelectedId(matched.id);
+      list.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [paramRestaurantId, places]);
 
   const search = normalizeSearch(query.trim());
   const sorted = places
@@ -52,9 +94,6 @@ export default function Restaurants() {
           ? compareRestaurantPrices(a, b)
           : b.rating - a.rating
     );
-  // Quán vừa chọn trên bản đồ được đưa lên đầu danh sách để người dùng thấy ngay.
-  const pinned = sorted.find((place) => place.id === selectedId);
-  const filtered = pinned ? [pinned, ...sorted.filter((place) => place !== pinned)] : sorted;
 
   const visibleNearby = nearbyPlaces
     .filter(isVegetarianPlace)
@@ -66,19 +105,49 @@ export default function Restaurants() {
         normalizeSearch(`${place.name} ${place.address}`).includes(search)
     );
 
-  const mapPlaces = [...filtered, ...visibleNearby];
-  const selected = mapPlaces.find((place) => place.id === selectedId) || mapPlaces[0];
+  // Quán đích danh mà người dùng vừa click (từ trang chủ, danh sách, bản đồ hoặc tìm gần tôi)
+  const focusedPlace =
+    selectedId !== null
+      ? places.find((place) => String(place.id) === String(selectedId)) ||
+        visibleNearby.find((place) => String(place.id) === String(selectedId)) ||
+        null
+      : null;
+
+  const otherSuggestions = focusedPlace
+    ? rankOtherSuggestions(
+        focusedPlace,
+        sorted.filter((place) => String(place.id) !== String(focusedPlace.id))
+      )
+    : [];
+
+  const filtered = focusedPlace ? [focusedPlace, ...otherSuggestions] : sorted;
+  const mapPlaces = focusedPlace
+    ? [focusedPlace, ...otherSuggestions, ...visibleNearby.filter((p) => String(p.id) !== String(focusedPlace.id))]
+    : [...filtered, ...visibleNearby];
+  const selected = focusedPlace || mapPlaces[0];
   const hasLocation = mapPlaces.some(hasCoordinates);
   const mapSelection = hasCoordinates(selected) ? selected : mapPlaces.find(hasCoordinates);
 
-  function selectPlace(place) {
+  function selectPlace(place, { openDetail = false } = {}) {
     setQuery('');
     setType('all');
     setCity('all');
-    const matchedInCatalog = places.find((p) => p.id === place.restaurant_id || p.id === place.id);
-    setSelectedId(matchedInCatalog ? matchedInCatalog.id : place.id);
+    const matchedInCatalog = places.find(
+      (p) => String(p.id) === String(place.restaurant_id ?? place.id) || String(p.id) === String(place.id)
+    );
+    const resolved = matchedInCatalog || place;
+    setSelectedId(resolved.id);
+    setSearchParams({ restaurantId: String(resolved.id) }, { replace: true });
+    if (openDetail) {
+      setDetail(resolved);
+    }
     list.current?.scrollTo({ top: 0, behavior: 'smooth' });
     map.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function clearFocus() {
+    setSelectedId(null);
+    setSearchParams({}, { replace: true });
   }
 
   async function addProposal(proposal) {
@@ -87,10 +156,143 @@ export default function Restaurants() {
     setQuery('');
     setType('all');
     setCity('all');
-    setSelectedId(place.restaurant_id || place.id);
+    const nextId = place.restaurant_id || place.id;
+    setSelectedId(nextId);
+    setSearchParams({ restaurantId: String(nextId) }, { replace: true });
     setProposing(false);
     setNotice('Đã thêm địa điểm mới.');
   }
+
+  function renderRestaurantCard(place, { isFocused = false } = {}) {
+    const bestSellers = getBestSellers(place);
+    const totalMenuCount = Array.isArray(place.menu) ? place.menu.length : 0;
+    const remainingMenuCount = Math.max(0, totalMenuCount - bestSellers.length);
+
+    return (
+      <article
+        className={`cx-restaurant-card ${selected?.id === place.id ? 'is-selected' : ''} ${isFocused ? 'is-focused' : ''}`}
+        key={place.id}
+      >
+        <div
+          className="cx-restaurant-summary cx-restaurant-summary-clickable"
+          role="button"
+          tabIndex={0}
+          onClick={() => selectPlace(place)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              selectPlace(place);
+            }
+          }}
+          aria-label={`Chọn quán ${place.name}`}
+        >
+          <RestaurantImage
+            src={resolveRestaurantPhoto(place)}
+            name={place.name}
+            alt={`Ảnh quán ${place.name}`}
+            type={place.type}
+            dietTypeId={place.diet_type_id}
+            isShop={place.isIngredientShop}
+            variant="card"
+          />
+          <div>
+            <div className="cx-restaurant-badges-row">
+              <span className={`cx-restaurant-type is-${place.type}`}>
+                {typeName(place.type)}
+              </span>
+              {isFocused && (
+                <span className="cx-restaurant-focused-pill">
+                  <i className="bi bi-pin-angle-fill" aria-hidden="true" /> Đang xem
+                </span>
+              )}
+            </div>
+            <h2>{place.name}</h2>
+            <p>
+              <i className="bi bi-geo-alt-fill" aria-hidden="true" /> {place.address}
+            </p>
+            <div className="cx-restaurant-meta">
+              <span>
+                <i className="bi bi-star-fill" aria-hidden="true" />{' '}
+                {place.rating ? `${place.rating} (${place.reviews?.length ?? 0})` : 'Chưa đánh giá'}
+              </span>
+              <span>▣ {place.price}</span>
+              <span>{place.proposed ? 'Đề xuất mới' : place.city}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="cx-restaurant-kitchen">
+          <div>
+            <span>
+              🍳 Dụng cụ nấu riêng:{' '}
+              <strong>
+                {place.separate
+                  ? '✓ Có bếp riêng'
+                  : place.type === 'shop'
+                    ? 'Cửa hàng'
+                    : 'Chưa xác minh'}
+              </strong>
+            </span>
+            <span>⏰ {place.hours}</span>
+          </div>
+
+          {bestSellers.length > 0 ? (
+            <div className="cx-restaurant-bestsellers">
+              <span className="cx-restaurant-bestsellers-label">
+                <i className="bi bi-fire" aria-hidden="true" /> Best Seller:
+              </span>
+              <div className="cx-restaurant-bestsellers-list">
+                {bestSellers.map((dish) => (
+                  <span key={dish.recipe_id || dish.name} className="cx-bestseller-chip">
+                    <strong>{dish.name || dish.recipe_name}</strong>
+                    {dish.price ? <small>{formatPrice(dish.price)}</small> : null}
+                  </span>
+                ))}
+                {remainingMenuCount > 0 && (
+                  <span className="cx-bestseller-more">+{remainingMenuCount} món khác</span>
+                )}
+              </div>
+            </div>
+          ) : (
+            <p>
+              <strong>Món ăn nổi bật:</strong> {place.dishes || 'Đang cập nhật thực đơn'}
+            </p>
+          )}
+        </div>
+
+        <div className="cx-restaurant-card-actions">
+          <button
+            className="cx-restaurant-detail-button"
+            type="button"
+            onClick={() => selectPlace(place, { openDetail: true })}
+          >
+            <i className="bi bi-info-circle" aria-hidden="true" /> Chi Tiết &amp; Menu
+          </button>
+          <a
+            href={directions(place, userLocation)}
+            target="_blank"
+            rel="noreferrer"
+            title="Chỉ đường từ vị trí của bạn"
+          >
+            <i className="bi bi-sign-turn-right-fill" aria-hidden="true" /> Chỉ Đường
+          </a>
+          <button type="button" onClick={() => selectPlace(place)}>
+            <i className="bi bi-crosshair" aria-hidden="true" /> Xem Bản Đồ
+          </button>
+        </div>
+      </article>
+    );
+  }
+
+  const activeDetailPlace = detail
+    ? places.find((p) => String(p.id) === String(detail.id)) || detail
+    : null;
+  const detailSuggestions = activeDetailPlace
+    ? rankOtherSuggestions(
+        activeDetailPlace,
+        places.filter((p) => String(p.id) !== String(activeDetailPlace.id))
+      ).slice(0, 4)
+    : [];
 
   return (
     <main className="cx-discovery-page cx-restaurants-page flex-grow-1">
@@ -100,9 +302,9 @@ export default function Restaurants() {
             <i className="bi bi-map-fill" aria-hidden="true" />
           </span>
           <div>
-            <h1 id="restaurants-title">Bản Đồ Quán Chay & Nhà Hàng Minh Bạch</h1>
+            <h1 id="restaurants-title">Bản Đồ Quán Chay &amp; Nhà Hàng Minh Bạch</h1>
             <p>
-              Phân loại: Thuần Chay, Chay Phật Giáo, Bếp Chay Riêng & Cửa Hàng Nguyên Liệu.
+              Phân loại: Thuần Chay, Chay Phật Giáo, Bếp Chay Riêng &amp; Cửa Hàng Nguyên Liệu.
             </p>
           </div>
           <button
@@ -164,8 +366,7 @@ export default function Restaurants() {
           </label>
         </div>
         <p className="cx-restaurant-demo-note">
-          <i className="bi bi-info-circle" aria-hidden="true" /> Khám phá quán chay theo khu vực.
-          Đăng nhập để đề xuất địa điểm hoặc chia sẻ đánh giá.
+          <i className="bi bi-info-circle" aria-hidden="true" /> Click vào bất kỳ quán nào để xem đích danh quán đó kèm menu Best Seller; các quán còn lại sẽ hiển thị ở mục Gợi ý khác.
         </p>
       </section>
 
@@ -190,72 +391,35 @@ export default function Restaurants() {
           <p className="visually-hidden" role="status">
             Hiển thị {filtered.length} địa điểm phù hợp.
           </p>
-          {filtered.map((place) => (
-            <article
-              className={`cx-restaurant-card ${selected?.id === place.id ? 'is-selected' : ''}`}
-              key={place.id}
-            >
-              <div className="cx-restaurant-summary">
-                <RestaurantImage src={resolveRestaurantPhoto(place)} name={place.name} alt={`Ảnh quán ${place.name}`} type={place.type} dietTypeId={place.diet_type_id} isShop={place.isIngredientShop} variant="card" />
-                <div>
-                  <span className={`cx-restaurant-type is-${place.type}`}>
-                    {typeName(place.type)}
-                  </span>
-                  <h2>{place.name}</h2>
-                  <p>
-                    <i className="bi bi-geo-alt-fill" aria-hidden="true" /> {place.address}
-                  </p>
-                  <div className="cx-restaurant-meta">
+
+          {focusedPlace ? (
+            <>
+              <div className="cx-restaurant-section-bar is-focused">
+                <span>
+                  <i className="bi bi-geo-alt-fill" aria-hidden="true" /> Quán bạn đang chọn
+                </span>
+                <button type="button" onClick={clearFocus}>
+                  Xem tất cả ({places.length})
+                </button>
+              </div>
+              {renderRestaurantCard(focusedPlace, { isFocused: true })}
+
+              {otherSuggestions.length > 0 && (
+                <>
+                  <div className="cx-restaurant-section-bar is-suggestions">
                     <span>
-                      <i className="bi bi-star-fill" aria-hidden="true" />{' '}
-                      {place.rating ? `${place.rating} (${place.reviews?.length ?? 0})` : 'Chưa đánh giá'}
+                      <i className="bi bi-stars" aria-hidden="true" /> Gợi ý khác ({otherSuggestions.length})
                     </span>
-                    <span>▣ {place.price}</span>
-                    <span>{place.proposed ? 'Đề xuất mới' : place.city}</span>
+                    <small>Ưu tiên cùng khu vực &amp; đánh giá cao</small>
                   </div>
-                </div>
-              </div>
-              <div className="cx-restaurant-kitchen">
-                <div>
-                  <span>
-                    🍳 Dụng cụ nấu riêng:{' '}
-                    <strong>
-                      {place.separate
-                        ? '✓ Có bếp riêng'
-                        : place.type === 'shop'
-                          ? 'Cửa hàng'
-                          : 'Chưa xác minh'}
-                    </strong>
-                  </span>
-                  <span>⏰ {place.hours}</span>
-                </div>
-                <p>
-                  <strong>{place.type === 'shop' ? 'Sản phẩm:' : 'Món nổi bật:'}</strong>{' '}
-                  {place.dishes}
-                </p>
-              </div>
-              <div className="cx-restaurant-card-actions">
-                <button
-                  className="cx-restaurant-detail-button"
-                  type="button"
-                  onClick={() => setDetail(place)}
-                >
-                  <i className="bi bi-info-circle" aria-hidden="true" /> Chi Tiết
-                </button>
-                <a
-                  href={directions(place, userLocation)}
-                  target="_blank"
-                  rel="noreferrer"
-                  title="Chỉ đường từ vị trí của bạn"
-                >
-                  <i className="bi bi-sign-turn-right-fill" aria-hidden="true" /> Chỉ Đường
-                </a>
-                <button type="button" onClick={() => selectPlace(place)}>
-                  <i className="bi bi-crosshair" aria-hidden="true" /> Xem Bản Đồ
-                </button>
-              </div>
-            </article>
-          ))}
+                  {otherSuggestions.map((place) => renderRestaurantCard(place))}
+                </>
+              )}
+            </>
+          ) : (
+            filtered.map((place) => renderRestaurantCard(place))
+          )}
+
           {!filtered.length && (
             <div className="cx-discovery-empty">
               <i className="bi bi-shop" aria-hidden="true" />
@@ -267,6 +431,7 @@ export default function Restaurants() {
                   setQuery('');
                   setCity('all');
                   setType('all');
+                  clearFocus();
                 }}
               >
                 Xóa bộ lọc
@@ -278,23 +443,22 @@ export default function Restaurants() {
         <section className="cx-restaurant-map" ref={map} aria-label="Bản đồ quán chay">
           <div className="cx-restaurant-map-heading">
             <strong>
-              <i className="bi bi-crosshair" aria-hidden="true" /> Bản Đồ Quán Chay
+              <i className="bi bi-crosshair" aria-hidden="true" />{' '}
+              {focusedPlace ? `Đang xem: ${focusedPlace.name}` : 'Bản Đồ Quán Chay'}
             </strong>
             <span>
               {selected?.city || 'Không có địa điểm'} · {mapPlaces.length} kết quả
             </span>
           </div>
           {hasLocation ? (
-            <>
-              <RestaurantMap
-                places={mapPlaces}
-                selected={mapSelection}
-                onSelect={selectPlace}
-                userLocation={userLocation}
-                searchCenter={searchContext?.center}
-                searchRadius={searchContext?.radius}
-              />
-            </>
+            <RestaurantMap
+              places={mapPlaces}
+              selected={mapSelection}
+              onSelect={selectPlace}
+              userLocation={userLocation}
+              searchCenter={searchContext?.center}
+              searchRadius={searchContext?.radius}
+            />
           ) : (
             <div className="cx-map-no-results">
               <i className="bi bi-map" aria-hidden="true" />
@@ -304,14 +468,16 @@ export default function Restaurants() {
         </section>
       </div>
 
-      {detail && (
+      {activeDetailPlace && (
         <RestaurantDetail
-          key={detail.id}
-          place={places.find((p) => p.id === detail.id) || detail}
+          key={activeDetailPlace.id}
+          place={activeDetailPlace}
+          otherPlaces={detailSuggestions}
+          onSelectPlace={(otherPlace) => selectPlace(otherPlace, { openDetail: true })}
           user={user}
           onClose={() => setDetail(null)}
           onReview={async (review) => {
-            await workspaceService.reviewRestaurant(detail.id, {
+            await workspaceService.reviewRestaurant(activeDetailPlace.id, {
               stars: review.stars,
               text: review.text,
             });

@@ -7,6 +7,7 @@ const restaurantInclude = {
   details: true,
   diet_type: true,
   restaurant_recipes: {
+    orderBy: { recipe_id: 'asc' },
     include: {
       recipe: {
         select: {
