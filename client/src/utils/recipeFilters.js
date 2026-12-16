@@ -1,4 +1,4 @@
-﻿// client/src/utils/recipeFilters.js
+// client/src/utils/recipeFilters.js
 export function normalizeSearch(value) {
   return value
     .toLowerCase()
@@ -16,6 +16,7 @@ export function filterRecipes(
     (recipe) =>
       (category_id === null || recipe.category_id === category_id) &&
       (!matchDiet ||
+        !diet_type_id ||
         recipe.compatible_diet_type_ids.includes(diet_type_id)) &&
       (!search ||
         normalizeSearch(

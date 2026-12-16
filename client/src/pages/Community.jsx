@@ -9,6 +9,7 @@ import CommunityPost from '../features/community/components/CommunityPost.jsx';
 import PostComments from '../features/community/components/PostComments.jsx';
 import ReportDialog from '../features/community/components/ReportDialog.jsx';
 import ModerationStatusPanel from '../features/community/components/ModerationStatusPanel.jsx';
+import { isExpertVerifiedVideo } from '../features/community/utils/postMeta.js';
 import '../features/community/styles/community.css';
 
 export default function Community() {
@@ -22,15 +23,26 @@ export default function Community() {
   const allPosts = view === 'mine' ? community.ownPosts : community.feed;
   const posts = useMemo(() => {
     if (filterType === 'ALL') return allPosts;
-    return allPosts.filter((p) => p.post_type === filterType || (filterType === 'VIDEO' && p.video_url));
+    if (filterType === 'BLOG') return allPosts.filter((p) => p.post_type === 'BLOG' && !p.video_url);
+    if (filterType === 'EXPERT_VIDEO') {
+      return allPosts.filter((p) => (p.post_type === 'VIDEO' || Boolean(p.video_url)) && isExpertVerifiedVideo(p));
+    }
+    if (filterType === 'VIDEO') {
+      return allPosts.filter((p) => (p.post_type === 'VIDEO' || Boolean(p.video_url)) && !isExpertVerifiedVideo(p));
+    }
+    return allPosts;
   }, [allPosts, filterType]);
 
   const blogCount = useMemo(
     () => allPosts.filter((p) => p.post_type === 'BLOG' && !p.video_url).length,
     [allPosts]
   );
-  const videoCount = useMemo(
-    () => allPosts.filter((p) => p.post_type === 'VIDEO' || Boolean(p.video_url)).length,
+  const expertVideoCount = useMemo(
+    () => allPosts.filter((p) => (p.post_type === 'VIDEO' || Boolean(p.video_url)) && isExpertVerifiedVideo(p)).length,
+    [allPosts]
+  );
+  const communityVideoCount = useMemo(
+    () => allPosts.filter((p) => (p.post_type === 'VIDEO' || Boolean(p.video_url)) && !isExpertVerifiedVideo(p)).length,
     [allPosts]
   );
 
@@ -79,9 +91,12 @@ export default function Community() {
         </section>
 
         <div className="cx-community-stream">
-          <CreatePostCard user={community.user} onCreate={() => setComposer({})} />
+          <CreatePostCard
+            user={community.user}
+            onCreate={(postType = 'BLOG') => setComposer({ post_type: postType })}
+          />
 
-          {/* Bộ lọc loại nội dung bảng tin: Tất cả, Bài viết, Video */}
+          {/* Bộ lọc loại nội dung bảng tin: Tất cả, Bài viết & Ảnh, Video cộng đồng, Clip từ Chuyên gia */}
           <div className="d-flex flex-wrap gap-2 my-3">
             <Button
               type="button"
@@ -99,16 +114,25 @@ export default function Community() {
               className="rounded-pill px-3"
               onClick={() => setFilterType('BLOG')}
             >
-              <i className="bi bi-journal-richtext me-1" /> Bài viết ({blogCount})
+              <i className="bi bi-images me-1" /> Bài viết &amp; Ảnh ({blogCount})
             </Button>
             <Button
               type="button"
-              variant={filterType === 'VIDEO' ? 'success' : 'light'}
+              variant={filterType === 'VIDEO' ? 'primary' : 'light'}
               size="sm"
               className="rounded-pill px-3"
               onClick={() => setFilterType('VIDEO')}
             >
-              <i className="bi bi-play-circle-fill me-1" /> Video ({videoCount})
+              <i className="bi bi-play-circle-fill me-1" /> Video cộng đồng ({communityVideoCount})
+            </Button>
+            <Button
+              type="button"
+              variant={filterType === 'EXPERT_VIDEO' ? 'warning' : 'light'}
+              size="sm"
+              className={`rounded-pill px-3 ${filterType === 'EXPERT_VIDEO' ? 'text-dark fw-semibold' : ''}`}
+              onClick={() => setFilterType('EXPERT_VIDEO')}
+            >
+              <i className="bi bi-patch-check-fill me-1" /> Clip từ Chuyên gia ({expertVideoCount})
             </Button>
           </div>
 
@@ -168,9 +192,14 @@ export default function Community() {
                       : 'Chia sẻ câu chuyện hoặc video đầu tiên của bạn cùng cộng đồng.'}
                   </p>
                   {community.user ? (
-                    <Button variant="success" onClick={() => setComposer({})}>
-                      Tạo bài đăng
-                    </Button>
+                    <div className="d-flex flex-wrap justify-content-center gap-2">
+                      <Button variant="success" onClick={() => setComposer({ post_type: 'BLOG' })}>
+                        <i className="bi bi-images me-1" aria-hidden="true" /> Đăng Bài Viết &amp; Ảnh
+                      </Button>
+                      <Button variant="warning" className="text-dark fw-semibold" onClick={() => setComposer({ post_type: 'VIDEO' })}>
+                        <i className="bi bi-camera-reels-fill me-1" aria-hidden="true" /> Đăng Video Nấu Ăn
+                      </Button>
+                    </div>
                   ) : (
                     <Button as={Link} to="/dang-nhap" variant="success">
                       Đăng nhập

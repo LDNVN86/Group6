@@ -47,7 +47,12 @@ export function useDietSelection(options) {
     return true;
   }
 
-  return { diet, confirm, identityRevision: snapshot.identityRevision,
+  return {
+    diet,
+    confirm,
+    identityRevision: snapshot.identityRevision,
     pickerOpen: pickerIdentity === snapshot.identityRevision,
-    openPicker: () => setPickerIdentity(snapshot.identityRevision) };
+    openPicker: () => setPickerIdentity(snapshot.identityRevision),
+    closePicker: () => setPickerIdentity(null),
+  };
 }

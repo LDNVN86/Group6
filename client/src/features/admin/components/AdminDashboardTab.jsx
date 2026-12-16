@@ -1,6 +1,6 @@
 // client/src/features/admin/components/AdminDashboardTab.jsx
 import { useEffect, useState } from 'react';
-import { Row, Col, Spinner, Alert, Button, Badge } from 'react-bootstrap';
+import { Row, Col, Spinner, Alert, Button } from 'react-bootstrap';
 import { adminService } from '../../../services/adminService.js';
 import { subscribeSyncEvent } from '../../../utils/syncEvents.js';
 import AdminTriageDeck from './AdminTriageDeck.jsx';
@@ -53,7 +53,7 @@ export default function AdminDashboardTab({ onNavigateTab }) {
       <div className="text-center py-5 my-4">
         <Spinner animation="border" variant="success" />
         <p className="mt-3 text-muted small fw-semibold">
-          Đang đồng bộ hóa chỉ số hệ sinh thái ChayXanh...
+          Đang tải số liệu tổng quan...
         </p>
       </div>
     );
@@ -100,17 +100,11 @@ export default function AdminDashboardTab({ onNavigateTab }) {
       <div className="admin-card p-3 p-md-4 mb-3">
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-3">
           <div>
-            <div className="d-flex align-items-center gap-2 mb-1">
-              <h4 className="fw-bold mb-0 text-dark">
-                Tổng Quan Hoạt Động Hệ Sinh Thái
-              </h4>
-              <Badge bg="success" className="bg-opacity-10 text-success border border-success-subtle fw-normal">
-                <span className="cx-live-pulse me-1" />
-                Trực tiếp
-              </Badge>
-            </div>
+            <h4 className="fw-bold mb-1 text-dark">
+              Tổng quan hệ thống
+            </h4>
             <p className="text-muted small mb-0">
-              Dữ liệu thống kê thời gian thực · Cập nhật lần cuối: <strong>{lastUpdated || 'Vừa xong'}</strong>
+              Cập nhật lúc: <strong>{lastUpdated || 'Vừa xong'}</strong>
             </p>
           </div>
           <Button
@@ -136,7 +130,7 @@ export default function AdminDashboardTab({ onNavigateTab }) {
       <Row className="g-3 mb-4">
         <Col xs={12} sm={6} xl={3}>
           <AdminKpiCard
-            title="Cộng đồng Dinh dưỡng"
+            title="Thành viên"
             value={stats.members.total}
             icon="bi-people-fill"
             colorClass="green"
@@ -151,7 +145,7 @@ export default function AdminDashboardTab({ onNavigateTab }) {
 
         <Col xs={12} sm={6} xl={3}>
           <AdminKpiCard
-            title="Kho Nội dung & Video"
+            title="Bài viết & Video"
             value={stats.content.blogs + stats.content.videos}
             icon="bi-journal-richtext"
             colorClass="blue"
@@ -164,7 +158,7 @@ export default function AdminDashboardTab({ onNavigateTab }) {
 
         <Col xs={12} sm={6} xl={3}>
           <AdminKpiCard
-            title="Lá chắn & Độ tin cậy AI"
+            title="Độ tin cậy AI"
             value={`${stats.ai.accuracyRate}%`}
             icon="bi-cpu-fill"
             colorClass="amber"
@@ -181,7 +175,7 @@ export default function AdminDashboardTab({ onNavigateTab }) {
 
         <Col xs={12} sm={6} xl={3}>
           <AdminKpiCard
-            title="Hàng chờ Kiểm duyệt"
+            title="Chờ kiểm duyệt"
             value={urgentCount}
             icon="bi-shield-exclamation"
             colorClass="rose"

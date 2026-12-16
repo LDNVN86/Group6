@@ -170,6 +170,18 @@ function restaurantType(place) {
 
 export function mapRestaurant(place) {
   const { restaurant_recipes: links = [], reviews = [], details, ...base } = place;
+  const menu = links.map((link, index) => ({
+    name: link.recipe.recipe_name,
+    recipe_id: link.recipe_id,
+    recipe_name: link.recipe.recipe_name,
+    description: link.recipe.description ?? '',
+    image_url: link.recipe.image_url ?? null,
+    prep_time: link.recipe.prep_time ?? 0,
+    total_calories: link.recipe.total_calories ?? null,
+    price: link.price?.price != null ? Number(link.price.price) : null,
+    is_best_seller: index < 2,
+  }));
+  const best_sellers = menu.filter((dish) => dish.is_best_seller);
   return {
     ...base,
     details,
@@ -188,12 +200,8 @@ export function mapRestaurant(place) {
     image: place.image_url,
     proposed: place.source === 'proposal',
     dishes: links.map((link) => link.recipe.recipe_name).join(', '),
-    menu: links.map((link) => ({
-      name: link.recipe.recipe_name,
-      recipe_id: link.recipe_id,
-      recipe_name: link.recipe.recipe_name,
-      price: link.price?.price != null ? Number(link.price.price) : null,
-    })),
+    menu,
+    best_sellers,
     reviews: reviews.map((review) => ({
       id: review.review_id,
       name: review.user?.full_name ?? 'Thành viên',
@@ -234,7 +242,20 @@ export async function loadCatalog() {
           details: true,
           diet_type: true,
           restaurant_recipes: {
-            include: { recipe: { select: { recipe_id: true, recipe_name: true } }, price: true },
+            orderBy: { recipe_id: 'asc' },
+            include: {
+              recipe: {
+                select: {
+                  recipe_id: true,
+                  recipe_name: true,
+                  description: true,
+                  image_url: true,
+                  prep_time: true,
+                  total_calories: true,
+                },
+              },
+              price: true,
+            },
           },
           reviews: {
             orderBy: { created_at: 'desc' },

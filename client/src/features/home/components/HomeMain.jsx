@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { useDatabase } from '../../../hooks/useDatabase.js';
 import HomeContentDialog from './HomeContentDialog.jsx';
 import PostMedia from '../../community/components/PostMedia.jsx';
+import { parseBlogContent, parseVideoTranscript } from '../../community/utils/postMeta.js';
 import ContentImage from '../../../components/common/ContentImage.jsx';
 import RecipeImage from '../../../components/common/RecipeImage.jsx';
 import RestaurantImage from '../../restaurants/components/RestaurantImage.jsx';
@@ -67,19 +68,54 @@ export default function HomeMain() {
           {!data.recipes.length && <p>Chưa có công thức. Hãy quay lại sau nhé.</p>}
         </section>
         <section className="cx-section cx-home-videos">
-          <h2 className="cx-section-title mb-3">Video Từ Cộng Đồng</h2>
-          <Row className="g-4">{videos.map(video => (
+          <div className="cx-home-section-heading">
+            <h2 className="cx-section-title">
+              {videos.some((v) => parseVideoTranscript(v.transcript || v.content).isExpertVerified)
+                ? 'Clip Từ Chuyên Gia & Video Nổi Bật'
+                : 'Video Nấu Ăn Từ Cộng Đồng'}
+            </h2>
+            <Link className="cx-home-section-link" to="/cong-dong">Xem cộng đồng <i className="bi bi-arrow-right" aria-hidden="true" /></Link>
+          </div>
+          <Row className="g-4">{[...videos]
+            .sort((a, b) => {
+              const aExp = parseVideoTranscript(a.transcript || a.content).isExpertVerified ? 1 : 0;
+              const bExp = parseVideoTranscript(b.transcript || b.content).isExpertVerified ? 1 : 0;
+              return bExp - aExp;
+            })
+            .map(video => {
+            const parsedVideo = parseVideoTranscript(video.transcript || video.content);
+            return (
             <Col xs={12} md={6} xl={3} key={video.post_id}>
               <Card className="cx-home-interactive-card cx-home-video-card border-0 rounded-4 overflow-hidden h-100">
-                <Button variant="link" className="cx-home-media cx-home-video-preview" aria-label={`Xem video ${video.title}`} onClick={() => openDetail('video', video)}>
+                <Button
+                  variant="link"
+                  className="cx-home-media cx-home-video-preview"
+                  aria-label={`Xem video ${video.title}`}
+                  onClick={() => openDetail('video', { ...video, content: parsedVideo.body })}
+                >
                   <ContentImage src={video.thumbnail_url} alt={video.title} />
                   <span className="cx-home-play"><i className="bi bi-play-fill" aria-hidden="true" /></span>
                   <span className="cx-home-media-hint">Xem video</span>
                 </Button>
-                <Card.Body className="p-3"><h3 className="h6 fw-bold">{video.title}</h3><p className="small text-secondary">{video.author_full_name}</p></Card.Body>
+                <Card.Body className="p-3">
+                  {parsedVideo.isExpertVerified ? (
+                    <span className="badge bg-warning-subtle text-warning-emphasis border border-warning mb-2" style={{ fontSize: '0.7rem' }}>
+                      <i className="bi bi-patch-check-fill me-1" aria-hidden="true" />
+                      Clip từ Chuyên gia
+                    </span>
+                  ) : (
+                    <span className="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle mb-2" style={{ fontSize: '0.7rem' }}>
+                      <i className="bi bi-play-circle-fill me-1" aria-hidden="true" />
+                      Video cộng đồng
+                    </span>
+                  )}
+                  <h3 className="h6 fw-bold">{video.title}</h3>
+                  <p className="small text-secondary mb-0">{video.author_full_name}</p>
+                </Card.Body>
               </Card>
             </Col>
-          ))}</Row>
+            );
+          })}</Row>
           {!videos.length && <p>Chưa có video.</p>}
         </section>
         <section className="cx-section">
@@ -87,16 +123,20 @@ export default function HomeMain() {
             <h2 className="cx-section-title">Góc Chia Sẻ Cộng Đồng</h2>
             <Link className="cx-home-section-link" to="/cong-dong">Xem bảng tin <i className="bi bi-arrow-right" aria-hidden="true" /></Link>
           </div>
-          <Row className="g-4">{articles.slice(0, 4).map(post => (
+          <Row className="g-4">{articles.slice(0, 4).map(post => {
+            const parsed = parseBlogContent(post.content);
+            return (
             <Col md={6} key={post.post_id}>
               <Card className="cx-home-interactive-card border-0 rounded-4 p-4 h-100">
-                <h3 className="h6 fw-bold">{post.title}</h3><p className="small text-secondary">{post.content}</p>
+                <h3 className="h6 fw-bold">{post.title}</h3>
+                <p className="small text-secondary">{parsed.body}</p>
                 <PostMedia attachments={post.attachments} />
                 <p className="small mt-3 mb-0">{post.author_full_name} · {post.comments.length} bình luận</p>
-                <Button variant="outline-success" size="sm" className="align-self-start mt-3" onClick={() => openDetail('article', post)}>Xem chi tiết</Button>
+                <Button variant="outline-success" size="sm" className="align-self-start mt-3" onClick={() => openDetail('article', { ...post, content: parsed.body })}>Xem chi tiết</Button>
               </Card>
             </Col>
-          ))}</Row>
+            );
+          })}</Row>
           {!articles.length && <p>Chưa có bài chia sẻ.</p>}
         </section>
         <section className="cx-section">
@@ -104,9 +144,11 @@ export default function HomeMain() {
             <h2 className="cx-section-title">Quán Chay & Nhà Hàng</h2>
             <Link className="cx-home-section-link" to="/quan-chay">Xem bản đồ <i className="bi bi-arrow-right" aria-hidden="true" /></Link>
           </div>
-          <Row className="g-4">{displayRestaurants.map(place => (
+          <Row className="g-4">{displayRestaurants.map(place => {
+            const topDishes = (place.best_sellers?.length ? place.best_sellers : place.menu || []).slice(0, 2);
+            return (
             <Col md={6} xl={3} key={place.id}>
-              <Card as={Link} to="/quan-chay" className="cx-home-place-link cx-home-interactive-card border-0 rounded-4 overflow-hidden h-100" aria-label={`${place.name} — Xem trang Quán chay`}>
+              <Card as={Link} to={`/quan-chay?restaurantId=${encodeURIComponent(place.id)}`} className="cx-home-place-link cx-home-interactive-card border-0 rounded-4 overflow-hidden h-100" aria-label={`${place.name} — Xem chi tiết quán chay`}>
                 <div className="cx-home-media">
                   <RestaurantImage
                     src={place.image}
@@ -118,15 +160,32 @@ export default function HomeMain() {
                     variant="card"
                     className="cx-home-restaurant-image"
                   />
-                  <span className="cx-home-media-hint">Khám phá quán chay <i className="bi bi-arrow-right" aria-hidden="true" /></span>
+                  <span className="cx-home-media-hint">Xem quán này <i className="bi bi-arrow-right" aria-hidden="true" /></span>
                 </div>
-                <Card.Body className="p-3">
-                  <h3 className="h6 fw-bold">{place.name}</h3><p className="small text-secondary">{place.address}</p>
-                  {place.rating !== null && <p className="small">⭐ {place.rating}</p>}
+                <Card.Body className="p-3 d-flex flex-column">
+                  <h3 className="h6 fw-bold">{place.name}</h3>
+                  <p className="small text-secondary mb-2">{place.address}</p>
+                  {topDishes.length > 0 && (
+                    <div className="d-flex flex-wrap gap-1 mb-2">
+                      {topDishes.map((dish) => (
+                        <span
+                          key={dish.recipe_id || dish.name}
+                          className="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-semibold text-truncate"
+                          style={{ maxWidth: '100%', fontSize: '0.7rem' }}
+                          title={`Best seller: ${dish.name || dish.recipe_name}`}
+                        >
+                          <i className="bi bi-fire me-1" aria-hidden="true" />
+                          {dish.name || dish.recipe_name}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {place.rating !== null && <p className="small mt-auto mb-0">⭐ {place.rating}</p>}
                 </Card.Body>
               </Card>
             </Col>
-          ))}</Row>
+            );
+          })}</Row>
           {!vegetarianRestaurants.length && <p>Chưa có quán chay.</p>}
         </section>
       </Container>

@@ -16,7 +16,7 @@ export default function SiteLayout() {
 }
 
 function LoadedSiteLayout({data}) {
-  const { diet, pickerOpen, openPicker, confirm, identityRevision } = useDietSelection(data.diets);
+  const { diet, pickerOpen, openPicker, closePicker, confirm, identityRevision } = useDietSelection(data.diets);
   const { user, userLoading, userError, refreshUser } = useDatabase();
   const [personalPosts, setPersonalPosts] = useState([]);
   const mediaUrls = useRef(new Set());
@@ -40,7 +40,7 @@ function LoadedSiteLayout({data}) {
       urls.clear();
     };
   }, []);
-  const dietName = diet?.name || 'Chưa chọn chế độ ăn';
+  const dietName = diet?.name || 'Chọn chế độ ăn';
   if (user && !diet && (userLoading || userError)) {
     return <SiteStatus error={userError} onRetry={refreshUser} />;
   }
@@ -50,33 +50,30 @@ function LoadedSiteLayout({data}) {
       className="home-page min-vh-100 d-flex flex-column"
       data-bs-theme="light"
     >
-      {diet ? (
-        <>
-          <Header
-            dietName={dietName}
-            onChangeDiet={openPicker}
-          />
-          <div id="main-content" className="cx-main-content" tabIndex={-1}><Outlet
-            context={{
-              diet,
-              dietName,
-              personalPosts,
-              setPersonalPosts,
-              createPostAttachment,
-              releasePostAttachment,
-            }}
-          /></div>
-          <Footer />
-          <ChatBox dietName={dietName} dietTypeId={diet?.diet_type_id} />
-        </>
-      ) : (
-        <main
-          className="cx-onboarding-stage"
-          aria-label="Chọn loại ăn chay trước khi vào ChayXanh"
+      <Header
+        dietName={dietName}
+        onChangeDiet={openPicker}
+      />
+      <div id="main-content" className="cx-main-content" tabIndex={-1}><Outlet
+        context={{
+          diet,
+          dietName,
+          personalPosts,
+          setPersonalPosts,
+          createPostAttachment,
+          releasePostAttachment,
+        }}
+      /></div>
+      <Footer />
+      <ChatBox dietName={dietName} dietTypeId={diet?.diet_type_id} />
+      {pickerOpen && (
+        <WelcomeModal
+          key={identityRevision}
+          options={data.diets}
+          initialDietId={diet?.diet_type_id}
+          onConfirm={confirm}
+          onClose={closePicker}
         />
-      )}
-      {(pickerOpen || !diet) && (
-        <WelcomeModal key={identityRevision} options={data.diets} initialDietId={diet?.diet_type_id} onConfirm={confirm} />
       )}
     </div>
   );
