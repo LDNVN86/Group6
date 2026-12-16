@@ -460,6 +460,7 @@ export default function Journal() {
                                 targetCalories={profile.calorieGoal}
                                 onAcceptAdjustment={acceptSuggestion}
                             />}
+                            <div className="cx-journal-day-layout">
                             <section className="cx-journal-meals" aria-labelledby="journal-meals-title">
                                 <div className="cx-journal-section-heading">
                                     <div>
@@ -583,6 +584,7 @@ export default function Journal() {
                                     <span><i className="is-added" /> Món thêm ngoài menu</span>
                                 </div>
                             </section>
+                            </div>
                         </>
                     ) : (
                         <WeeklyCalendar key={today} week={week} today={today} date={date} setDate={setDate}

@@ -57,7 +57,8 @@
 .cx-journal-section-heading p { margin: 0; color: #8191a7; font-size: 12px; line-height: 1.7; }
 .cx-journal-section-heading > button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 12px 17px; border: 0; border-radius: 14px; background: #16a34a; color: #fff; font-size: 12px; font-weight: 750; box-shadow: 0 3px 5px #15803d18; }
 .cx-journal-section-heading > button .bi { color: #fff; }
-.cx-journal-meal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.cx-journal-day-layout { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); align-items: start; gap: 22px; }
+.cx-journal-day-layout .cx-journal-meal-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .cx-journal-meal-card { padding: 23px; border: 1px solid #edf2f7; border-radius: 25px; background: #fff; }
 .cx-journal-meal-card > header { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; padding-bottom: 15px; border-bottom: 1px solid #edf2f7; }
 .cx-journal-meal-icon { display: grid; place-items: center; width: 39px; height: 39px; flex-shrink: 0; border-radius: 13px; background: var(--journal-soft); color: var(--journal-tone); font-size: 18px; }
@@ -74,7 +75,7 @@
 .cx-journal-meal-items > p { margin: 0; padding: 18px; border: 1px dashed #e2e8f0; border-radius: 16px; background: #fafcff; color: #94a3b8; font-size: 11px; font-style: italic; text-align: center; }
 .cx-journal-add-meal { width: 100%; margin-top: 14px; padding: 12px; border: 1px dashed #e2e8f0; border-radius: 15px; background: #f8fafc; color: #526174; font-size: 11px; font-weight: 750; }
 .cx-journal-add-meal:hover { background: #effcf5; border-color: #bbefcd; color: #15803d; }
-.cx-journal-history { margin-top: 24px; padding: 26px; border: 1px solid #edf2f7; border-radius: 26px; background: #fff; }
+.cx-journal-history { position: sticky; top: 88px; max-height: calc(100dvh - 104px); overflow-y: auto; margin-top: 85px; padding: 26px; border: 1px solid #edf2f7; border-radius: 26px; background: #fff; }
 .cx-journal-history .cx-journal-section-heading { padding-bottom: 17px; border-bottom: 1px solid #edf2f7; }
 .cx-journal-history .cx-journal-section-heading h2 { font-size: 15px; }
 .cx-journal-section-heading > span { padding: 6px 12px; border: 1px solid #bbefcd; border-radius: 999px; background: #effcf5; color: #15803d; font-size: 11px; font-weight: 750; }
@@ -107,6 +108,9 @@
 .cx-journal-entry-form > p { margin: 0 0 16px; color: #8191a7; font-size: 12px; line-height: 1.7; }
 .cx-journal-entry-form > button { width: 100%; padding: 12px; border: 0; border-radius: 13px; background: #16a34a; color: #fff; font-size: 14px; font-weight: 750; }
 @media (max-width: 1100px) {
+  .cx-journal-day-layout { grid-template-columns: minmax(0, 1fr); }
+  .cx-journal-day-layout .cx-journal-meal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cx-journal-history { position: static; max-height: none; overflow: visible; margin-top: 24px; }
   .cx-journal-macros { grid-template-columns: 1fr 1fr; }
   .cx-journal-overview { gap: 22px; padding: 24px; }
   .cx-journal-bmi { padding-right: 22px; }
@@ -127,6 +131,7 @@
   .cx-journal-macros h2 { font-size: 10px; }
   .cx-journal-macros p { font-size: 9px; line-height: 1.6; }
   .cx-journal-meal-grid { grid-template-columns: 1fr; }
+  .cx-journal-day-layout .cx-journal-meal-grid { grid-template-columns: 1fr; }
   .cx-journal-meal-card { padding: 18px; border-radius: 22px; }
   .cx-journal-section-heading h2 { font-size: 17px; }
   .cx-journal-section-heading > button { padding: 10px 12px; font-size: 11px; }
