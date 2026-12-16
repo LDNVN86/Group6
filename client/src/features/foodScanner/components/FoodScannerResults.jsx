@@ -43,7 +43,7 @@ export default function FoodScannerResults({ result, textResult, onSave }) {
       </> : <p>AI chưa cung cấp được số liệu dinh dưỡng. Bạn có thể nhập thông tin đã biết khi lưu nhật ký.</p>}
       <div className="d-flex flex-wrap gap-2 border-top pt-3">
         {result.status === 'clear' && <Button variant="success" onClick={onSave}>Lưu vào Nhật ký ăn uống</Button>}
-        {result.status === 'warning' && <Button as={Link} variant="warning" to="/doi-mon-chay" state={{ scanContext: {
+        {result.status === 'warning' && <Button as={Link} variant="warning" to="/tu-dien-chay" state={{ scanContext: {
           dishName: result.dishName, ingredient: result.findings?.[0]?.ingredient || '', suggestions: result.swapSuggestions || [],
         } }}>Tìm món chay thay thế</Button>}
         <Button as={Link} variant="outline-secondary" to="/quan-chay">Tìm quán chay lân cận</Button>

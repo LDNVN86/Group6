@@ -1,6 +1,8 @@
 // D:/SWP391/SWP391/client/src/pages/IngredientDictionary.jsx
 import { useState } from 'react';
-import { useOutletContext } from 'react-router';
+import { Nav } from 'react-bootstrap';
+import { useLocation, useOutletContext } from 'react-router';
+import FoodSwapPanel from '../features/foodSwap/components/FoodSwapPanel.jsx';
 import IngredientPreview from '../features/ingredients/components/IngredientPreview.jsx';
 import { useDatabase } from '../hooks/useDatabase.js';
 import { normalizeSearch } from '../utils/recipeFilters.js';
@@ -10,6 +12,7 @@ import ContentDialog from '../components/common/ContentDialog.jsx';
 export default function IngredientDictionary() {
   const { data, reload } = useDatabase();
   const { diet } = useOutletContext() || {};
+  const { state } = useLocation();
   const ingredients = data.ingredients;
   const ingredientCategories = [
     { id: 'all', name: 'Tất Cả', emoji: '🌱' },
@@ -29,6 +32,8 @@ export default function IngredientDictionary() {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [detail, setDetail] = useState(null);
+  // Arriving from the food scanner opens the swap table on the flagged ingredient.
+  const [view, setView] = useState(state?.scanContext ? 'swap' : 'dictionary');
   async function showSavedIngredient(ingredient, signal) {
     const catalog = await reload();
     if (signal.aborted) return;
@@ -55,91 +60,116 @@ export default function IngredientDictionary() {
           Liệu Chay
         </h1>
         <p className="cx-discovery-intro">
-          Tra cứu nguyên liệu cơ bản, phụ gia E-number và tìm hiểu nguồn gốc,
-          cách sử dụng trong món chay.
+          Tra cứu nguyên liệu cơ bản, phụ gia E-number, tìm hiểu nguồn gốc và cách
+          dùng trong món chay — hoặc chuyển món mặn thành món chay với bảng gợi ý
+          thay thế.
         </p>
-        <IngredientPreview
-          ingredients={ingredients}
-          dietId={diet?.diet_type_id ?? 1}
-          onSelect={setDetail}
-          onSaved={showSavedIngredient}
-        />
-        <div className="cx-discovery-search">
-          <i className="bi bi-search" aria-hidden="true" />
-          <label className="visually-hidden" htmlFor="ingredient-search">
-            Tìm kiếm nguyên liệu
-          </label>
-          <input
-            id="ingredient-search"
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Tìm kiếm nguyên liệu: Đậu hũ, Nấm, Hạt điều, Rau bina, Gelatin, E120..."
-          />
-        </div>
-        <div className="cx-ingredient-filters" aria-label="Nhóm nguyên liệu">
-          {ingredientCategories.map((item) => (
-            <button
-              type="button"
-              key={item.id}
-              aria-pressed={category === item.id}
-              className={category === item.id ? 'is-active' : ''}
-              onClick={() => setCategory(item.id)}
-            >
-              {item.emoji} {item.name}
-            </button>
-          ))}
-        </div>
-        <p className="visually-hidden" role="status">
-          Tìm thấy {filtered.length} nguyên liệu.
-        </p>
-        <div className="cx-ingredient-grid">
-          {filtered.map((item) => (
-            <button
-              type="button"
-              className="cx-ingredient-card"
-              key={item.id}
-              onClick={() => setDetail(item)}
-              aria-label={`Xem chi tiết ${item.name}`}
-            >
-              <div className="cx-ingredient-photo">
-                <ContentImage
-                  src={item.image}
-                  alt={`Ảnh nguyên liệu ${item.name}`}
-                />
-                <span
-                  className={`cx-ingredient-badge ${item.plant ? '' : 'is-animal'}`}
+        <Nav
+          variant="tabs"
+          className="cx-dictionary-tabs"
+          activeKey={view}
+          onSelect={(key) => key && setView(key)}
+          aria-label="Chế độ xem từ điển nguyên liệu và bảng đổi món chay"
+        >
+          <Nav.Item>
+            <Nav.Link eventKey="dictionary">
+              <i className="bi bi-book-fill" aria-hidden="true" /> Từ Điển Nguyên Liệu
+            </Nav.Link>
+          </Nav.Item>
+          <Nav.Item>
+            <Nav.Link eventKey="swap">
+              <i className="bi bi-magic" aria-hidden="true" /> Bảng Đổi Món Chay
+            </Nav.Link>
+          </Nav.Item>
+        </Nav>
+        {view === 'swap' ? (
+          <FoodSwapPanel />
+        ) : (
+          <>
+            <IngredientPreview
+              ingredients={ingredients}
+              dietId={diet?.diet_type_id ?? 1}
+              onSelect={setDetail}
+              onSaved={showSavedIngredient}
+            />
+            <div className="cx-discovery-search">
+              <i className="bi bi-search" aria-hidden="true" />
+              <label className="visually-hidden" htmlFor="ingredient-search">
+                Tìm kiếm nguyên liệu
+              </label>
+              <input
+                id="ingredient-search"
+                type="search"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Tìm kiếm nguyên liệu: Đậu hũ, Nấm, Hạt điều, Rau bina, Gelatin, E120..."
+              />
+            </div>
+            <div className="cx-ingredient-filters" aria-label="Nhóm nguyên liệu">
+              {ingredientCategories.map((item) => (
+                <button
+                  type="button"
+                  key={item.id}
+                  aria-pressed={category === item.id}
+                  className={category === item.id ? 'is-active' : ''}
+                  onClick={() => setCategory(item.id)}
                 >
-                  {item.plant === true
-                    ? '● Nguồn gốc thực vật'
-                    : item.plant === false
-                      ? '● Nguồn gốc động vật'
-                      : '● Chưa xác định nguồn gốc'}
-                </span>
+                  {item.emoji} {item.name}
+                </button>
+              ))}
+            </div>
+            <p className="visually-hidden" role="status">
+              Tìm thấy {filtered.length} nguyên liệu.
+            </p>
+            <div className="cx-ingredient-grid">
+              {filtered.map((item) => (
+                <button
+                  type="button"
+                  className="cx-ingredient-card"
+                  key={item.id}
+                  onClick={() => setDetail(item)}
+                  aria-label={`Xem chi tiết ${item.name}`}
+                >
+                  <div className="cx-ingredient-photo">
+                    <ContentImage
+                      src={item.image}
+                      alt={`Ảnh nguyên liệu ${item.name}`}
+                    />
+                    <span
+                      className={`cx-ingredient-badge ${item.plant ? '' : 'is-animal'}`}
+                    >
+                      {item.plant === true
+                        ? '● Nguồn gốc thực vật'
+                        : item.plant === false
+                          ? '● Nguồn gốc động vật'
+                          : '● Chưa xác định nguồn gốc'}
+                    </span>
+                  </div>
+                  <small className="cx-ingredient-origin">
+                    📍 Nguồn gốc: {item.origin}
+                  </small>
+                  <h2>{item.name}</h2>
+                  <p>{item.description}</p>
+                </button>
+              ))}
+            </div>
+            {!filtered.length && (
+              <div className="cx-discovery-empty">
+                <i className="bi bi-search" aria-hidden="true" />
+                <h2>Chưa tìm thấy nguyên liệu</h2>
+                <p>Thử từ khóa khác hoặc xem tất cả nhóm nguyên liệu.</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery('');
+                    setCategory('all');
+                  }}
+                >
+                  Xem tất cả
+                </button>
               </div>
-              <small className="cx-ingredient-origin">
-                📍 Nguồn gốc: {item.origin}
-              </small>
-              <h2>{item.name}</h2>
-              <p>{item.description}</p>
-            </button>
-          ))}
-        </div>
-        {!filtered.length && (
-          <div className="cx-discovery-empty">
-            <i className="bi bi-search" aria-hidden="true" />
-            <h2>Chưa tìm thấy nguyên liệu</h2>
-            <p>Thử từ khóa khác hoặc xem tất cả nhóm nguyên liệu.</p>
-            <button
-              type="button"
-              onClick={() => {
-                setQuery('');
-                setCategory('all');
-              }}
-            >
-              Xem tất cả
-            </button>
-          </div>
+            )}
+          </>
         )}
       </section>
       {detail && (
