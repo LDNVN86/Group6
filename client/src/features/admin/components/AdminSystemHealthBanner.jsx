@@ -29,7 +29,7 @@ function HealthResults({ data }) {
       </Col>)}
     </Row>
     <p className="small text-muted mb-0 mt-2">
-      Kiểm tra lúc {new Date(data.checkedAt).toLocaleTimeString('vi-VN')}. Kết nối AI chưa xác nhận khả năng xử lý yêu cầu.
+      Kiểm tra lúc {new Date(data.checkedAt).toLocaleTimeString('vi-VN')}.
     </p>
   </>;
 }

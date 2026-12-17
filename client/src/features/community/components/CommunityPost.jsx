@@ -4,6 +4,7 @@ import { formatCreatedAt } from '../../../utils/formatters.js';
 import PostMedia from './PostMedia.jsx';
 import ContentVideo from '../../../components/common/ContentVideo.jsx';
 import VideoSummaryCard from '../../videoRecipeSummary/components/VideoSummaryCard.jsx';
+import { parseBlogContent, parseVideoTranscript } from '../utils/postMeta.js';
 
 const POST_STATUS_LABELS = {
   PUBLISHED: 'Công khai',
@@ -29,26 +30,60 @@ export default function CommunityPost({
   const isVideo = post.post_type === 'VIDEO' || Boolean(post.video_url);
   const isPublic = post.status === 'PUBLISHED';
 
+  const parsedVideo = isVideo ? parseVideoTranscript(post.transcript || post.content) : null;
+  const parsedBlog = !isVideo ? parseBlogContent(post.content) : null;
+  const displayBody = isVideo ? parsedVideo.body : parsedBlog.body;
+
+  const isExpertClip = Boolean(isVideo && parsedVideo?.isExpertVerified);
+  const expertName = parsedVideo?.expertName || 'Đội ngũ Chuyên gia Dinh dưỡng ChayXanh';
+  const expertRole = parsedVideo?.expertRole || 'Được Quản trị viên & Chuyên gia công nhận';
+  const videoDifficulty = parsedVideo?.difficulty || '';
+  const blogTopicTag = parsedBlog?.topicTag || '';
+  const discussionPrompt = parsedBlog?.discussionPrompt || '';
+
   const handleDelete = () => {
     const itemLabel = isVideo ? 'video' : 'bài viết';
-    if (window.confirm(`Bạn có chắc chắn muốn xóa vĩnh viễn ${itemLabel} "${post.title}"? Hành động này không thể hoàn tác.`)) {
+    if (
+      window.confirm(
+        `Bạn có chắc chắn muốn xóa vĩnh viễn ${itemLabel} "${post.title}"? Hành động này không thể hoàn tác.`
+      )
+    ) {
       onDelete?.(post);
     }
   };
 
+  const cardVariantClass = isExpertClip
+    ? 'is-video-card is-expert-verified'
+    : isVideo
+      ? 'is-video-card is-community-video'
+      : 'is-blog-card';
+
   return (
-    <Card as="article" className="cx-post-card">
+    <Card as="article" className={`cx-post-card ${cardVariantClass}`}>
       <Card.Body className="cx-post-body">
         <div className="cx-post-author-row">
-          <span className="cx-post-avatar" aria-hidden="true">
+          <span className={`cx-post-avatar ${isExpertClip ? 'is-video' : ''}`} aria-hidden="true">
             {post.initials || <i className="bi bi-person" />}
           </span>
           <div className="flex-grow-1">
             <div className="d-flex align-items-center gap-2 flex-wrap">
               <strong>{post.author_full_name}</strong>
-              {isVideo && (
-                <Badge bg="danger-subtle" className="text-danger border border-danger-subtle">
-                  <i className="bi bi-play-circle-fill me-1" /> Video
+              {isExpertClip ? (
+                <Badge bg="warning-subtle" className="text-warning-emphasis border border-warning">
+                  <i className="bi bi-patch-check-fill me-1" /> Clip từ Chuyên Gia
+                </Badge>
+              ) : isVideo ? (
+                <Badge bg="primary-subtle" className="text-primary-emphasis border border-primary-subtle">
+                  <i className="bi bi-play-circle-fill me-1" /> Video Cộng Đồng
+                </Badge>
+              ) : (
+                <Badge bg="success-subtle" className="text-success border border-success-subtle">
+                  <i className="bi bi-chat-square-heart-fill me-1" /> Chia sẻ &amp; Thảo luận
+                </Badge>
+              )}
+              {blogTopicTag && (
+                <Badge bg="light" className="text-dark border">
+                  {blogTopicTag}
                 </Badge>
               )}
               {post.category?.name && (
@@ -87,7 +122,36 @@ export default function CommunityPost({
 
         <h2>{post.title}</h2>
 
-        {/* Phát video trực tiếp nếu bài viết có video */}
+        {/* Phân biệt rõ: Clip đã được Admin công nhận vs Video cộng đồng đang nhận đánh giá */}
+        {isExpertClip && (
+          <div className="cx-expert-banner mb-3">
+            <div className="cx-expert-banner-icon" aria-hidden="true">
+              <i className="bi bi-award-fill" />
+            </div>
+            <div className="cx-expert-banner-text">
+              <div className="d-flex flex-wrap align-items-center gap-2">
+                <strong>Clip từ Chuyên gia · {expertName}</strong>
+                {videoDifficulty && <span className="cx-expert-difficulty-pill">{videoDifficulty}</span>}
+              </div>
+              <span>{expertRole}</span>
+            </div>
+          </div>
+        )}
+
+        {isVideo && !isExpertClip && (
+          <div className="cx-community-video-banner mb-3">
+            <i className="bi bi-hand-thumbs-up-fill" aria-hidden="true" />
+            <div>
+              <strong>Video cộng đồng đang nhận tương tác &amp; đánh giá</strong>
+              {videoDifficulty && <span className="ms-2 badge bg-white text-primary border">{videoDifficulty}</span>}
+              <p className="mb-0">
+                Hãy thả tim hoặc để lại bình luận đánh giá — Admin sẽ xem xét những video chất lượng cao để đưa lên mục <strong>Clip từ Chuyên gia</strong>.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Phát video trực tiếp nếu bài đăng là video */}
         {post.video_url && (
           <>
             <div className="mb-3 rounded-4 overflow-hidden border">
@@ -97,13 +161,37 @@ export default function CommunityPost({
                 title={post.title}
               />
             </div>
-            <VideoSummaryCard post={post} />
+            <VideoSummaryCard post={{ ...post, content: displayBody, transcript: displayBody }} />
           </>
         )}
 
-        {post.content && <p className="cx-post-text">{post.content}</p>}
+        {displayBody && <p className="cx-post-text">{displayBody}</p>}
         {post.attachments?.length > 0 && <PostMedia attachments={post.attachments} />}
+
+        {/* Hộp gợi mở bình luận nổi bật cho Bài viết cộng đồng */}
+        {!isVideo && discussionPrompt && (
+          <div className="cx-discussion-prompt-box mt-3">
+            <div className="d-flex align-items-start gap-2">
+              <i className="bi bi-chat-quote-fill text-success fs-5 flex-shrink-0" aria-hidden="true" />
+              <div className="flex-grow-1">
+                <span className="cx-discussion-prompt-label">Gợi mở thảo luận</span>
+                <p className="mb-0">{discussionPrompt}</p>
+              </div>
+              {isPublic && (
+                <Button
+                  size="sm"
+                  variant="outline-success"
+                  className="rounded-pill flex-shrink-0"
+                  onClick={() => onComment(post.post_id)}
+                >
+                  Bình luận ngay
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
       </Card.Body>
+
       <Card.Footer className="cx-post-actions">
         <Button
           variant="link"
@@ -119,9 +207,15 @@ export default function CommunityPost({
           )}
           {post.vote_count || 0} Thích
         </Button>
-        <Button variant="link" disabled={!isPublic} onClick={() => onComment(post.post_id)}>
+        <Button
+          variant="link"
+          className={!isVideo ? 'cx-comment-cta-btn' : ''}
+          disabled={!isPublic}
+          onClick={() => onComment(post.post_id)}
+        >
           <i className="bi bi-chat-left-text" aria-hidden="true" />
-          {post.comments?.length || 0} Bình luận
+          {post.comments?.length || 0}{' '}
+          {!isVideo ? 'Bình luận & Chia sẻ' : isExpertClip ? 'Bình luận' : 'Đánh giá & Bình luận'}
         </Button>
         <Button
           variant="link"
@@ -133,7 +227,7 @@ export default function CommunityPost({
               postId: post.post_id,
               authorName: post.author_full_name,
               title: post.title,
-              content: post.content,
+              content: displayBody,
             })
           }
           aria-label={`Báo cáo: ${post.title}`}

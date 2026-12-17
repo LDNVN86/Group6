@@ -5,10 +5,10 @@ import { Link } from 'react-router';
 
 export const ADMIN_NAV_SECTIONS = [
   {
-    title: 'Tổng quan & Điều hành',
+    title: 'Tổng quan',
     items: [
-      { key: 'dashboard', label: 'Tổng quan hệ thống', icon: 'bi-grid-1x2', desc: 'KPIs & nhịp thở trực tiếp', badge: 'Live', badgeVariant: 'success' },
-      { key: 'reports', label: 'Báo cáo vi phạm', icon: 'bi-flag', desc: 'Xử lý khiếu nại cộng đồng' },
+      { key: 'dashboard', label: 'Tổng quan hệ thống', icon: 'bi-grid-1x2', desc: 'Thống kê chung' },
+      { key: 'reports', label: 'Báo cáo vi phạm', icon: 'bi-flag', desc: 'Xử lý báo cáo cộng đồng' },
     ],
   },
   {
@@ -27,11 +27,11 @@ export const ADMIN_NAV_SECTIONS = [
     ],
   },
   {
-    title: 'Trí tuệ nhân tạo (AI Engine)',
+    title: 'Quản trị AI',
     items: [
-      { key: 'ai-moderation', label: 'Kiểm duyệt AI', icon: 'bi-shield-check', desc: 'Cảnh báo vi phạm tự động' },
-      { key: 'ai-monitor', label: 'Giám sát mô hình AI', icon: 'bi-cpu', desc: 'Độ trễ & telemetry mô hình' },
-      { key: 'ai-management', label: 'Quản trị AI', icon: 'bi-sliders2', desc: 'Cấu hình tham số & quota' },
+      { key: 'ai-moderation', label: 'Kiểm duyệt AI', icon: 'bi-shield-check', desc: 'Nội dung bị AI gắn cờ' },
+      { key: 'ai-monitor', label: 'Giám sát mô hình AI', icon: 'bi-cpu', desc: 'Độ trễ & nhật ký mô hình' },
+      { key: 'ai-management', label: 'Thống kê & Hạn mức AI', icon: 'bi-sliders2', desc: 'Thống kê & hạn mức khách' },
     ],
   },
 ];
@@ -86,7 +86,7 @@ export default function AdminSidebar({ activeTab, onSelectTab, user, isMobileOpe
               <span className="admin-brand-title">ChayXanh</span>
               <span className="admin-brand-badge">ADMIN</span>
             </div>
-            <div className="admin-brand-subtitle text-truncate mt-1.5">Hệ sinh thái ẩm thực chay</div>
+            <div className="admin-brand-subtitle text-truncate mt-1.5">Quản trị hệ thống</div>
           </div>
         </div>
       </div>

@@ -89,8 +89,25 @@
 .cx-restaurant-demo-note .bi { color: #059669; margin-right: 4px; }
 .cx-restaurant-workspace { display: grid; grid-template-columns: minmax(340px, .95fr) minmax(0, 2fr); gap: 26px; max-width: 1380px; margin: 28px auto 0; align-items: start; }
 .cx-restaurant-list { display: flex; flex-direction: column; gap: 16px; max-height: 740px; overflow-y: auto; padding: 1px 7px 5px 1px; scrollbar-width: thin; scrollbar-color: #29bd6a #e9f5ee; }
-.cx-restaurant-card { padding: 17px; border: 1px solid #edf2f7; border-radius: 21px; background: #fff; }
+.cx-restaurant-card { padding: 17px; border: 1px solid #edf2f7; border-radius: 21px; background: #fff; transition: border-color 160ms ease, box-shadow 160ms ease; }
 .cx-restaurant-card.is-selected { border-color: #a1dfbc; box-shadow: 0 3px 6px #1b75490d; }
+.cx-restaurant-card.is-focused { border-color: #16a34a; border-width: 2px; background: #fafffc; box-shadow: 0 8px 22px rgb(22 163 74 / 12%); }
+.cx-restaurant-summary-clickable { cursor: pointer; }
+.cx-restaurant-badges-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.cx-restaurant-focused-pill { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; background: #16a34a; color: #fff; font-size: 9px; font-weight: 750; }
+.cx-restaurant-section-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 13px; border-radius: 14px; font-size: 11px; font-weight: 750; }
+.cx-restaurant-section-bar.is-focused { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
+.cx-restaurant-section-bar.is-focused button { border: 1px solid #6ee7b7; border-radius: 999px; padding: 4px 10px; background: #fff; color: #047857; font-size: 10px; font-weight: 700; cursor: pointer; }
+.cx-restaurant-section-bar.is-focused button:hover { background: #d1fae5; }
+.cx-restaurant-section-bar.is-suggestions { margin-top: 4px; background: #f8fafc; border: 1px solid #e2e8f0; color: #334155; }
+.cx-restaurant-section-bar.is-suggestions small { color: #64748b; font-size: 10px; font-weight: 600; }
+.cx-restaurant-bestsellers { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; }
+.cx-restaurant-bestsellers-label { display: inline-flex; align-items: center; gap: 4px; color: #c2410c; font-size: 10px; font-weight: 750; }
+.cx-restaurant-bestsellers-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.cx-bestseller-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border: 1px solid #fed7aa; border-radius: 8px; background: #fff7ed; color: #9a3412; font-size: 10px; line-height: 1.3; }
+.cx-bestseller-chip strong { color: #7c2d12; font-weight: 700; }
+.cx-bestseller-chip small { color: #15803d; font-weight: 750; }
+.cx-bestseller-more { display: inline-flex; align-items: center; padding: 4px 8px; border-radius: 8px; background: #edf2f7; color: #64748b; font-size: 10px; font-weight: 650; }
 .cx-restaurant-summary { display: flex; align-items: flex-start; gap: 12px; }
 .cx-restaurant-summary > img, .cx-restaurant-summary > .cx-image-fallback { display: block; width: 87px; height: 91px; flex-shrink: 0; border-radius: 13px; object-fit: cover; }
 .cx-restaurant-summary > div { min-width: 0; }

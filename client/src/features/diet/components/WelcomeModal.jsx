@@ -12,7 +12,7 @@ const icons = {
   7: 'heart-pulse',
 };
 
-export default function WelcomeModal({ onConfirm, options: dietOptions, initialDietId = '' }) {
+export default function WelcomeModal({ onConfirm, onClose, options: dietOptions, initialDietId = '' }) {
   const [selectedDiet, setSelectedDiet] = useState(initialDietId);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -23,18 +23,24 @@ export default function WelcomeModal({ onConfirm, options: dietOptions, initialD
     const element = dialog.current;
     const previousFocus = document.activeElement;
     const previousOverflow = document.body.style.overflow;
-    // Listen directly: native dialog cancellation must never dismiss this gate.
-    const preventCancel = (event) => event.preventDefault();
-    element.addEventListener('cancel', preventCancel);
+    const handleCancel = (event) => {
+      if (onClose) {
+        event.preventDefault();
+        onClose();
+      } else {
+        event.preventDefault();
+      }
+    };
+    element.addEventListener('cancel', handleCancel);
     element.showModal();
     document.body.style.overflow = 'hidden';
     return () => {
       element.close();
-      element.removeEventListener('cancel', preventCancel);
+      element.removeEventListener('cancel', handleCancel);
       document.body.style.overflow = previousOverflow;
       previousFocus?.focus();
     };
-  }, []);
+  }, [onClose]);
 
   async function handleConfirm(event) {
     event.preventDefault();
@@ -66,9 +72,18 @@ export default function WelcomeModal({ onConfirm, options: dietOptions, initialD
         <span className="cx-icon-tile">
           <i className="bi bi-leaf" aria-hidden="true" />
         </span>
-        <span className="badge bg-success-subtle text-success">
-          Bắt buộc chọn
-        </span>
+        {onClose ? (
+          <button
+            type="button"
+            className="btn-close"
+            onClick={onClose}
+            aria-label="Đóng hộp thoại chọn chế độ ăn"
+          />
+        ) : (
+          <span className="badge bg-success-subtle text-success">
+            Bắt buộc chọn
+          </span>
+        )}
       </div>
       <p className="cx-eyebrow mt-4">BỮA ĂN THEO CÁCH CỦA BẠN</p>
       <h2 id="welcomeTitle">Bạn chọn kiểu ăn chay nào?</h2>
