@@ -8,7 +8,6 @@ import { useChatRequest } from './useChatRequest.js';
 import { getSession } from '../../../utils/session.js';
 import { hasBodyMeasurements } from '../../profile/utils/healthProfile.js';
 import { bmiCategory, calcBmi, formatBmi } from '../../../utils/aiHelpers.js';
-import { useChatPhoto } from './useChatPhoto.js';
 
 export function useChatBox({ dietTypeId }) {
   const { data: catalog, user, refreshUser } = useDatabase();
@@ -33,7 +32,6 @@ export function useChatBox({ dietTypeId }) {
   const input = useRef(null);
   const launcher = useRef(null);
   const messageList = useRef(null);
-  const fileInput = useRef(null);
   const nextId = useRef(1);
   const controller = useRef(null);
   const messagesRef = useRef([]);
@@ -107,7 +105,6 @@ export function useChatBox({ dietTypeId }) {
   }
 
   const ask = useChatRequest({ controller, messagesRef, nextId, setMessages, setBusy, setError, setUsage, dietTypeId, contextPlan, userId });
-  const photo = useChatPhoto({ user, ingredients: catalog?.ingredients, dietTypeId, controller, nextId, setMessages, setBusy, setError, blocked: busy || video.busy });
 
   function stopAnswer() {
     controller.current?.abort();
@@ -183,6 +180,6 @@ export function useChatBox({ dietTypeId }) {
     addExchange('Xem BMI từ số đo hồ sơ', { kind: 'bmi', text: `Theo hồ sơ: chiều cao ${height} cm, cân nặng ${weight} kg. BMI: ${formatBmi(bmi)} (${bmiCategory(bmi)}).` });
   }
 
-  const visibleMessages = messages.filter((message) => (message.kind === 'welcome' || message.ownerId === userId) && (!message.scanContext || message.scanContext === photo.contextKey));
-  return { quotaLocked, catalog, user, open, setOpen, draft, setDraft, mode, error, busy: busy || video.busy, videoBusy: video.busy, retryVideo: video.retry, usage, planDialog, setPlanDialog, dialogPlan, contextPlan, setContextPlan, messages: visibleMessages, input, launcher, messageList, fileInput, ask, stopAnswer, sendMessage, showBmi, openMealPlan, showPlanInChat, askAboutPlan, selectSummary, attachPhoto: photo.attachPhoto, historyOpen, setHistoryOpen, restoreHistory };
+  const visibleMessages = messages.filter((message) => message.kind === 'welcome' || message.ownerId === userId);
+  return { quotaLocked, catalog, user, open, setOpen, draft, setDraft, mode, error, busy: busy || video.busy, videoBusy: video.busy, retryVideo: video.retry, usage, planDialog, setPlanDialog, dialogPlan, contextPlan, setContextPlan, messages: visibleMessages, input, launcher, messageList, ask, stopAnswer, sendMessage, showBmi, openMealPlan, showPlanInChat, askAboutPlan, selectSummary, historyOpen, setHistoryOpen, restoreHistory };
 }

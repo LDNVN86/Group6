@@ -2,22 +2,11 @@ import cors from 'cors';
 import express, { Router } from 'express';
 import helmet from 'helmet';
 import { env } from './config/env.js';
-import { requireAuth } from './middleware/auth.middleware.js';
 import { errorHandler } from './middleware/error.middleware.js';
-import { requireRole, ROLES } from './middleware/rbac.middleware.js';
-import { isAdminMockMode } from './modules/admin/admin.auth.middleware.js';
 import adminRouter from './modules/admin/admin.routes.js';
 import aiRouter, { aiGenerationsRouter, aiLogsRouter, guestQuotasRouter } from './modules/ai/ai.routes.js';
 import authRouter from './modules/auth/auth.routes.js';
-import {
-  createCategoryHandler,
-  createDietTypeHandler,
-  deleteCategoryHandler,
-  deleteDietTypeHandler,
-  listDietTypesHandler,
-  updateCategoryHandler,
-  updateDietTypeHandler,
-} from './modules/categories/categories.controller.js';
+import { listDietTypesHandler } from './modules/categories/categories.controller.js';
 import categoriesRouter from './modules/categories/categories.routes.js';
 import interactionsRouter from './modules/interactions/interactions.routes.js';
 import foodDiaryRouter from './modules/meal-plans/food-diary.routes.js';
@@ -75,17 +64,10 @@ function createApiRouter() {
 
   // Exact api-spec.md top-level aliases
   api.get('/diet-types', listDietTypesHandler);
-  if (isAdminMockMode()) {
-    api.use('/admin', adminRouter);
-  } else {
-    api.post('/admin/categories', requireAuth, requireRole(ROLES.ADMIN), createCategoryHandler);
-    api.patch('/admin/categories/:id', requireAuth, requireRole(ROLES.ADMIN), updateCategoryHandler);
-    api.delete('/admin/categories/:id', requireAuth, requireRole(ROLES.ADMIN), deleteCategoryHandler);
-    api.post('/admin/diet-types', requireAuth, requireRole(ROLES.ADMIN), createDietTypeHandler);
-    api.patch('/admin/diet-types/:id', requireAuth, requireRole(ROLES.ADMIN), updateDietTypeHandler);
-    api.delete('/admin/diet-types/:id', requireAuth, requireRole(ROLES.ADMIN), deleteDietTypeHandler);
-    api.use('/admin', adminRouter);
-  }
+  // Every /admin route (including categories & diet-types CRUD) goes through
+  // adminRouter so the usage guards in admin.service always apply. Registering
+  // extra /admin handlers here would shadow the router.
+  api.use('/admin', adminRouter);
 
   api.get('/ingredients', listIngredientsHandler);
   api.get('/recipes', listRecipesHandler);

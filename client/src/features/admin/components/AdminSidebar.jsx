@@ -17,7 +17,13 @@ export const ADMIN_NAV_SECTIONS = [
       { key: 'members', label: 'Quản lý thành viên', icon: 'bi-people', desc: 'Tài khoản & phân quyền' },
       { key: 'posts', label: 'Bài viết & Video', icon: 'bi-collection-play', desc: 'Kiểm duyệt & công thức món' },
       { key: 'comments', label: 'Bình luận', icon: 'bi-chat-square-dots', desc: 'Thảo luận người dùng' },
+    ],
+  },
+  {
+    title: 'Danh mục & Chế độ ăn',
+    items: [
       { key: 'categories', label: 'Danh mục món', icon: 'bi-tags', desc: 'Phân loại ẩm thực thuần chay' },
+      { key: 'diet-types', label: 'Chế độ ăn chay', icon: 'bi-egg-fried', desc: 'Kiểu ăn & hồ sơ sức khỏe' },
     ],
   },
   {
