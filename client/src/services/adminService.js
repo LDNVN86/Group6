@@ -341,6 +341,12 @@ export const adminService = {
   updateCategory: (categoryId, data) => apiClient.patch(`/admin/categories/${categoryId}`, data),
   deleteCategory: (categoryId) => apiClient.delete(`/admin/categories/${categoryId}`),
 
+  // Quản lý chế độ ăn chay (Diet Types)
+  getDietTypes: async () => ({ data: (await apiClient.get('/admin/diet-types'))?.data ?? [] }),
+  createDietType: (data) => apiClient.post('/admin/diet-types', data),
+  updateDietType: (dietTypeId, data) => apiClient.patch(`/admin/diet-types/${dietTypeId}`, data),
+  deleteDietType: (dietTypeId) => apiClient.delete(`/admin/diet-types/${dietTypeId}`),
+
 
   // FE-05: Kiểm duyệt nội dung gắn cờ AI (REQ-ADM-05)
   getAiFlaggedContent: async (signal, { reviewStatus = 'PENDING_REVIEW', severity = '', search = '' } = {}) => {

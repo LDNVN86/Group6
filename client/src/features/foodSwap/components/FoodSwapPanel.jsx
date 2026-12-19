@@ -1,22 +1,17 @@
 // client/src/features/foodSwap/components/FoodSwapPanel.jsx
 // Merged from the former /doi-mon-chay page (REQ-USR-06 food-to-shop / ingredient swap helper).
 import { useRef, useState } from 'react';
-import { Alert } from 'react-bootstrap';
-import { useLocation } from 'react-router';
 import { useDatabase } from '../../../hooks/useDatabase.js';
 import { normalizeSearch } from '../../../utils/recipeFilters.js';
 
 /**
  * Searchable table of non-vegan ingredients and their plant-based replacements.
- * Rendered inside the ingredient dictionary; arriving from the food scanner
- * pre-fills the search with the flagged ingredient and shows the scan summary.
+ * Rendered inside the ingredient dictionary.
  */
 export default function FoodSwapPanel() {
   const { data } = useDatabase();
   const foodSwaps = data.swaps;
-  const { state } = useLocation();
-  const scanContext = state?.scanContext;
-  const [query, setQuery] = useState(scanContext?.ingredient || '');
+  const [query, setQuery] = useState('');
   const [category, setCategory] = useState(null);
   const input = useRef(null);
   const words = normalizeSearch(query.trim()).split(/\s+/).filter(Boolean);
@@ -37,10 +32,6 @@ export default function FoodSwapPanel() {
       <div className="cx-swap-badge"><i className="bi bi-magic" aria-hidden="true" /> Chuyển Đổi Món Thông Thường</div>
       <h2 id="swap-title" className="cx-swap-title">Bộ Chuyển Đổi Món Thường Thành Món Chay</h2>
       <p className="cx-swap-intro">Thay thế thịt, cá, trứng, sữa, nước mắm, gelatin bằng nguyên liệu thực vật cùng giải thích tác dụng khi nấu ăn.</p>
-      {scanContext && <Alert variant="info">
-        <h3 className="h6">Gợi ý cho món đã quét: {scanContext.dishName}</h3>
-        {scanContext.suggestions?.length > 0 && <ul className="mb-0">{scanContext.suggestions.map((suggestion, index) => <li key={index}>{suggestion}</li>)}</ul>}
-      </Alert>}
 
       <div className="cx-swap-controls">
         <div className="cx-swap-search">

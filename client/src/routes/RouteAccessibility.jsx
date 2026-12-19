@@ -4,7 +4,7 @@ import { useLocation } from 'react-router';
 
 const PAGE_TITLES = {
 
-  '/': 'Trang chủ', '/kiem-tra-mon': 'Kiểm tra món',
+  '/': 'Trang chủ',
   '/tu-dien-chay': 'Từ điển chay', '/cong-thuc': 'Công thức', '/cong-dong': 'Cộng đồng',
   '/quan-chay': 'Quán chay', '/nhat-ky': 'Nhật ký', '/ho-so': 'Hồ sơ',
   '/dang-nhap': 'Đăng nhập', '/dang-ky': 'Đăng ký', '/admin': 'Quản trị', '/admin/ai': 'Quản trị AI',

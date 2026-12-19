@@ -8,7 +8,6 @@ import { getSessionSnapshot } from '../../utils/session.js';
 import NotificationBell from './NotificationBell.jsx';
 
 const MENU_ITEMS = [
-  { name: 'Kiểm Tra Món', icon: 'bi-shield-fill-check', path: '/kiem-tra-mon' },
   { name: 'Từ Điển Chay', icon: 'bi-book-fill', path: '/tu-dien-chay' },
   { name: 'Công Thức', icon: 'bi-book-half', path: '/cong-thuc' },
   { name: 'Cộng Đồng', icon: 'bi-people-fill', path: '/cong-dong' },

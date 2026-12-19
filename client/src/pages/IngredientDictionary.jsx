@@ -1,19 +1,17 @@
 // D:/SWP391/SWP391/client/src/pages/IngredientDictionary.jsx
 import { useState } from 'react';
 import { Nav } from 'react-bootstrap';
-import { useLocation, useOutletContext } from 'react-router';
+import { useSearchParams } from 'react-router';
 import FoodSwapPanel from '../features/foodSwap/components/FoodSwapPanel.jsx';
-import IngredientPreview from '../features/ingredients/components/IngredientPreview.jsx';
 import { useDatabase } from '../hooks/useDatabase.js';
 import { normalizeSearch } from '../utils/recipeFilters.js';
 import ContentImage from '../components/common/ContentImage.jsx';
 import ContentDialog from '../components/common/ContentDialog.jsx';
 
 export default function IngredientDictionary() {
-  const { data, reload } = useDatabase();
-  const { diet } = useOutletContext() || {};
-  const { state } = useLocation();
+  const { data } = useDatabase();
   const ingredients = data.ingredients;
+  const [searchParams, setSearchParams] = useSearchParams();
   const ingredientCategories = [
     { id: 'all', name: 'Tất Cả', emoji: '🌱' },
     ...Array.from(new Set(ingredients.map((i) => i.category))).map((id) => ({
@@ -32,14 +30,12 @@ export default function IngredientDictionary() {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('all');
   const [detail, setDetail] = useState(null);
-  // Arriving from the food scanner opens the swap table on the flagged ingredient.
-  const [view, setView] = useState(state?.scanContext ? 'swap' : 'dictionary');
-  async function showSavedIngredient(ingredient, signal) {
-    const catalog = await reload();
-    if (signal.aborted) return;
-    setCategory('all');
-    setQuery('');
-    setDetail(catalog.ingredients.find((item) => String(item.id) === String(ingredient.id)) || ingredient);
+  const view = searchParams.get('tab') === 'swap' ? 'swap' : 'dictionary';
+  function changeView(key) {
+    const next = new URLSearchParams(searchParams);
+    if (key === 'swap') next.set('tab', 'swap');
+    else next.delete('tab');
+    setSearchParams(next, { replace: true });
   }
   const search = normalizeSearch(query.trim());
   const filtered = ingredients.filter(
@@ -68,7 +64,7 @@ export default function IngredientDictionary() {
           variant="tabs"
           className="cx-dictionary-tabs"
           activeKey={view}
-          onSelect={(key) => key && setView(key)}
+          onSelect={(key) => key && changeView(key)}
           aria-label="Chế độ xem từ điển nguyên liệu và bảng đổi món chay"
         >
           <Nav.Item>
@@ -86,12 +82,6 @@ export default function IngredientDictionary() {
           <FoodSwapPanel />
         ) : (
           <>
-            <IngredientPreview
-              ingredients={ingredients}
-              dietId={diet?.diet_type_id ?? 1}
-              onSelect={setDetail}
-              onSaved={showSavedIngredient}
-            />
             <div className="cx-discovery-search">
               <i className="bi bi-search" aria-hidden="true" />
               <label className="visually-hidden" htmlFor="ingredient-search">
