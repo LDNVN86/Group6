@@ -136,8 +136,9 @@ describe('Interactions Module — Unit & Integration Suite (REQ-USR-01, REQ-USR-
       const myVotesQuery = listMyVotesQuerySchema.parse({ vote_type: 'DOWNVOTE' });
       assert.equal(myVotesQuery.vote_type, 'DOWNVOTE');
 
-      const myReportsQuery = listMyReportsQuerySchema.parse({ status: 'PENDING' });
-      assert.equal(myReportsQuery.status, 'PENDING');
+      const myReportsQuery = listMyReportsQuerySchema.parse({ status: 'REVIEWING' });
+      assert.equal(myReportsQuery.status, 'REVIEWING');
+      assert.throws(() => listMyReportsQuerySchema.parse({ status: 'REJECTED' }));
     });
   });
 

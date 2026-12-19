@@ -89,7 +89,7 @@ Tài liệu đặc tả API và bảng tra cứu Business Rules cho **Cụm 2 (B
 | `GET /api/v1/posts/:postId/vote/me` | `requireAuth` | `postId` | Trả trạng thái vote hiện tại (`UPVOTE` \| `DOWNVOTE` \| `null`) của user đang đăng nhập kèm `summary` (`getMyPostVote()`). |
 | `GET /api/v1/votes/me` | `requireAuth` | `?vote_type=UPVOTE\|DOWNVOTE&page=1&limit=20` | Liệt kê các bài viết đã xuất bản mà người dùng hiện tại đã upvote/downvote (`listMyVotes()`). |
 | `POST /api/v1/posts/:postId/vote` | `requireAuth` | `{ "vote_type": "UPVOTE" \| "DOWNVOTE" }` | **1 user chỉ vote 1 lần/bài** nhờ khóa tổng hợp `(user_id, post_id)`: chưa có → `CREATED` (tạo `Notification` nếu là `UPVOTE` từ người khác); bấm lại cùng loại → `REMOVED`; bấm khác loại → `UPDATED` (`togglePostVote()`). |
-| `GET /api/v1/reports/me` | `requireAuth` | `?status=PENDING\|RESOLVED\|DISMISSED\|REJECTED&page=1&limit=20` | Liệt kê lịch sử báo cáo vi phạm do người dùng hiện tại gửi (`listMyReports()`). |
+| `GET /api/v1/reports/me` | `requireAuth` | `?status=PENDING\|REVIEWING\|RESOLVED\|DISMISSED&page=1&limit=20` | Liệt kê lịch sử báo cáo vi phạm do người dùng hiện tại gửi (`listMyReports()`). |
 | `POST /api/v1/reports` | `requireAuth` | `{ "post_id"?: 1, "comment_id"?: 2, "reason": "..." }` | Validate `.refine()`: chỉ được gửi `post_id` **hoặc** `comment_id` (không gửi cả hai), `reason` 5..1000 ký tự. Chặn report trùng đang `PENDING` bằng mã `409 Conflict` (`createReport()`). |
 | `DELETE /api/v1/reports/:id` | `requireAuth` | `id` | Cho phép chính người gửi (hoặc Admin) rút lại report đang `PENDING` (`400` nếu đã xử lý, `403` nếu không phải chủ/Admin) (`cancelMyReport()`). |
 

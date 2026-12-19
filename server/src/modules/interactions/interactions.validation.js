@@ -30,7 +30,7 @@ export const listMyVotesQuerySchema = z.object({
 });
 
 export const listMyReportsQuerySchema = z.object({
-  status: z.enum(['PENDING', 'RESOLVED', 'DISMISSED', 'REJECTED']).optional(),
+  status: z.enum(['PENDING', 'REVIEWING', 'RESOLVED', 'DISMISSED']).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });

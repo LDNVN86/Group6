@@ -373,7 +373,7 @@
         "summary": "List reports submitted by the signed-in user",
         "security": [{ "bearerAuth": [] }],
         "parameters": [
-          { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["PENDING", "RESOLVED", "DISMISSED", "REJECTED"] } },
+          { "name": "status", "in": "query", "schema": { "type": "string", "enum": ["PENDING", "REVIEWING", "RESOLVED", "DISMISSED"] } },
           { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
           { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 20 } }
         ],
