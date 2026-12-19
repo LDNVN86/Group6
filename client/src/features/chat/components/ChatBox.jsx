@@ -23,7 +23,7 @@ const suggestions = [
 
 export default function ChatBox({ dietTypeId }) {
   const chat = useChatBox({ dietTypeId });
-  const { catalog, user, open, setOpen, error, busy, usage, planDialog, setPlanDialog, dialogPlan, contextPlan, setContextPlan, messages, launcher, messageList, fileInput, ask, retryVideo, sendMessage, openMealPlan, showPlanInChat, askAboutPlan, selectSummary, attachPhoto } = chat;
+  const { catalog, user, open, setOpen, error, busy, usage, planDialog, setPlanDialog, dialogPlan, contextPlan, setContextPlan, messages, launcher, messageList, ask, retryVideo, sendMessage, openMealPlan, showPlanInChat, askAboutPlan, selectSummary } = chat;
   const needsProfile = Boolean(user) && !hasBodyMeasurements(user.health_profile);
 
   return (
@@ -64,9 +64,6 @@ export default function ChatBox({ dietTypeId }) {
             {user && <button type="button" aria-expanded={chat.historyOpen} onClick={() => chat.setHistoryOpen(!chat.historyOpen)}>
               <i className="bi bi-clock-history" aria-hidden="true" /> Lịch sử AI
             </button>}
-            <button type="button" disabled={busy} title="Ảnh JPG, PNG hoặc WebP, tối đa 10 GB" onClick={() => fileInput.current.click()}>
-              <i className="bi bi-camera-fill" aria-hidden="true" /> Quét ảnh
-            </button>
             <button type="button" disabled={busy} onClick={() => openMealPlan()}>
               <i className="bi bi-calendar3" aria-hidden="true" /> Thực đơn tuần
             </button>
@@ -74,14 +71,6 @@ export default function ChatBox({ dietTypeId }) {
               <i className="bi bi-file-earmark-text" aria-hidden="true" /> Tóm
               tắt video
             </button>
-            <input
-              type="file"
-              ref={fileInput}
-              accept="image/jpeg,image/png,image/webp"
-              className="visually-hidden"
-              aria-label="Ảnh nguyên liệu cho chat"
-              onChange={attachPhoto}
-            />
           </div>
           <div
             ref={messageList}

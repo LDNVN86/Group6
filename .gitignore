@@ -19,6 +19,9 @@ out/
 # User-uploaded media (REQ-NFR-04)
 server/uploads/
 
+# Local database snapshots taken before a reseed
+server/prisma/backups/
+
 # Logs & OS / IDE files
 *.log
 .DS_Store

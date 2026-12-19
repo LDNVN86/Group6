@@ -14,6 +14,7 @@
     "prisma:push": "prisma db push",
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
+    "db:reseed": "node prisma/seed.full.js",
     "db:seed": "node prisma/seed.js"
   },
   "dependencies": {

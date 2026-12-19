@@ -1,5 +1,4 @@
 import { Router } from 'express';
-import multer from 'multer';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
@@ -7,15 +6,10 @@ import { env } from '../../config/env.js';
 import { prisma } from '../../config/prisma.js';
 import { AppError } from '../../middleware/error.middleware.js';
 import { requireAuth } from '../../middleware/auth.middleware.js';
-import { UPLOAD_ROOT, sniffMediaType } from '../../middleware/upload.middleware.js';
+import { UPLOAD_ROOT } from '../../middleware/upload.middleware.js';
 import { sendSuccess } from '../../utils/response.js';
 
 const router = Router();
-const photo = multer({ limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 3 } });
-const itemsSchema = z.object({ items: z.array(z.object({
-  name: z.string().trim().min(1), freshnessStatus: z.enum(['UNKNOWN','EXPIRING_SOON','SPOILED']),
-  spoilageSigns: z.array(z.string()),
-})).max(60) });
 const recipeSchema = z.object({
   title: z.string().min(1), transcript: z.string().trim().min(1),
   ingredients: z.array(z.string()).min(1), steps: z.array(z.string()).min(1),
@@ -37,15 +31,6 @@ async function analyze(part, prompt, schema) {
     throw new AppError('Không đủ thông tin trong media để trả về kết quả đáng tin cậy.', 422);
   }
 }
-
-router.post('/fridge', requireAuth, photo.single('image'), async (req, res) => {
-  const buf = req.file?.buffer;
-  const mimeType = buf && sniffMediaType(buf);
-  if (!['image/png','image/jpeg','image/webp'].includes(mimeType)) throw new AppError('Ảnh phải là PNG, JPEG hoặc WebP.', 400);
-  const result = await analyze({ inlineData: { mimeType, data: buf.toString('base64') } },
-    'Liệt kê những nguyên liệu nhìn thấy, bằng tiếng Việt. Chỉ đánh giá dấu hiệu bề mặt nhìn thấy, không kết luận an toàn để ăn. Trả JSON {items:[{name,freshnessStatus,spoilageSigns:[]}]}. freshnessStatus là UNKNOWN nếu không thấy dấu hiệu, EXPIRING_SOON nếu có héo, SPOILED nếu có hư hỏng thấy rõ. Không nhận diện được thì trả items rỗng.', itemsSchema);
-  return sendSuccess(res, result);
-});
 
 router.post('/video-summary', requireAuth, async (req, res) => {
   const id = z.coerce.number().int().positive().parse(req.body.postId);

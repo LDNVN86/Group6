@@ -12,8 +12,6 @@ const ForgotPassword = lazy(() => import('../pages/auth/ForgotPassword.jsx'));
 const ResetPassword = lazy(() => import('../pages/auth/ResetPassword.jsx'));
 const Recipes = lazy(() => import('../pages/Recipes.jsx'));
 const Community = lazy(() => import('../pages/Community.jsx'));
-const FoodScanner = lazy(() => import('../pages/FoodScanner.jsx'));
-const FoodSwap = lazy(() => import('../pages/FoodSwap.jsx'));
 const IngredientDictionary = lazy(() => import('../pages/IngredientDictionary.jsx'));
 const Restaurants = lazy(() => import('../pages/Restaurants.jsx'));
 const Journal = lazy(() => import('../pages/Journal.jsx'));
@@ -26,9 +24,9 @@ export default function AppRoutes() {
             <Routes>
                 <Route element={<SiteLayout />}>
                     <Route path="/" element={<Home />} />
-                    <Route path="/kiem-tra-mon" element={<FoodScanner />} />
 
-                    <Route path="/doi-mon-chay" element={<FoodSwap />} />
+                    {/* The swap table now lives inside the ingredient dictionary. */}
+                    <Route path="/doi-mon-chay" element={<Navigate to="/tu-dien-chay?tab=swap" replace />} />
                     <Route path="/tu-dien-chay" element={<IngredientDictionary />} />
                     <Route path="/quan-chay" element={<Restaurants />} />
                     <Route path="/nhat-ky" element={<Journal />} />

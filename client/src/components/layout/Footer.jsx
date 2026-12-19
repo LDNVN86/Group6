@@ -42,7 +42,6 @@ export default function Footer() {
           <div className="cx-footer-col">
             <h2 className="cx-footer-heading">Công cụ ăn chay</h2>
             <Nav aria-label="Công cụ ăn chay" className="cx-footer-col-links flex-column">
-              <Nav.Link as={Link} to="/kiem-tra-mon">Kiểm tra món &amp; nguyên liệu</Nav.Link>
               <Nav.Link as={Link} to="/doi-mon-chay">Đổi món chay</Nav.Link>
               <Nav.Link as={Link} to="/tu-dien-chay">Từ điển nguyên liệu chay</Nav.Link>
               <Nav.Link as={Link} to="/nhat-ky">Nhật ký dinh dưỡng</Nav.Link>

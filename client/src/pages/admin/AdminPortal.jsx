@@ -11,6 +11,7 @@ import AdminMembersTab from '../../features/admin/components/AdminMembersTab.jsx
 import AdminPostsTab from '../../features/admin/components/AdminPostsTab.jsx';
 import AdminCommentsTab from '../../features/admin/components/AdminCommentsTab.jsx';
 import AdminCategoriesTab from '../../features/admin/components/AdminCategoriesTab.jsx';
+import AdminDietTypesTab from '../../features/admin/components/AdminDietTypesTab.jsx';
 import AdminAiModerationTab from '../../features/admin/components/AdminAiModerationTab.jsx';
 import AdminAiMonitorTab from '../../features/admin/components/AdminAiMonitorTab.jsx';
 import AdminAi from './AdminAi.jsx';
@@ -22,6 +23,7 @@ const VALID_TABS = [
   'posts',
   'comments',
   'categories',
+  'diet-types',
   'ai-moderation',
   'ai-monitor',
   'ai-management',
@@ -108,6 +110,7 @@ export default function AdminPortal() {
     { key: 'posts', label: 'Bài viết & Video', icon: 'bi-journal-richtext' },
     { key: 'comments', label: 'Bình luận', icon: 'bi-chat-left-text' },
     { key: 'categories', label: 'Danh mục món', icon: 'bi-tags' },
+    { key: 'diet-types', label: 'Chế độ ăn chay', icon: 'bi-egg-fried' },
     { key: 'ai-moderation', label: 'Kiểm duyệt AI', icon: 'bi-shield-exclamation' },
     { key: 'ai-monitor', label: 'Giám sát mô hình AI', icon: 'bi-cpu' },
     { key: 'ai-management', label: 'Quản trị AI', icon: 'bi-speedometer2' },
@@ -159,6 +162,7 @@ export default function AdminPortal() {
               {activeTab === 'posts' && <AdminPostsTab />}
               {activeTab === 'comments' && <AdminCommentsTab />}
               {activeTab === 'categories' && <AdminCategoriesTab />}
+              {activeTab === 'diet-types' && <AdminDietTypesTab />}
               {activeTab === 'ai-moderation' && <AdminAiModerationTab />}
               {activeTab === 'ai-monitor' && <AdminAiMonitorTab />}
               {activeTab === 'ai-management' && <AdminAi />}
